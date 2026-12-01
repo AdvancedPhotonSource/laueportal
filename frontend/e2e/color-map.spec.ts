@@ -244,22 +244,26 @@ test("hovering a point shows its readout, and clicking it opens its details card
   await page.mouse.click(point.x, point.y)
   expect((await details).status()).toBe(200)
   const card = page.getByRole("region", { name: "Clicked point details" })
-  await expect(card.getByText(/^Step #\d+$/)).toBeVisible()
-  await expect(card.getByText("(clicked)")).toBeVisible()
+  await expect(
+    card.getByRole("term").filter({ hasText: /^Step$/ })
+  ).toBeVisible()
+  await expect(card.locator('tr[aria-current="true"]')).toHaveCount(1)
   await expect(page).toHaveURL(/point=\d+/)
   await card.getByRole("button", { name: "Close the point details" }).click()
   await expect(card).toHaveCount(0)
   await expect(page).not.toHaveURL(/point=/)
 })
 
-test("the crystal-orientation card shows a clicked point's cell, goes back to its line, and stays collapsed", async ({
+test("the Crystal tab shows a clicked point's cell, goes back to its line, and the side panel stays collapsed", async ({
   page,
 }) => {
   await openMap(page)
-  const cell = page.getByRole("region", { name: "Crystal orientation" })
-  await expect(
-    cell.getByText("Click a point to show its unit cell.")
-  ).toBeVisible()
+  const cell = page.getByRole("region", { name: "Side panel" })
+  await expect(cell.getByRole("tab", { name: "Crystal" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  await expect(cell.getByText("Click a point", { exact: true })).toBeVisible()
 
   const point = await aMarker(page)
   await page.mouse.click(point.x, point.y)
@@ -271,26 +275,87 @@ test("the crystal-orientation card shows a clicked point's cell, goes back to it
     cell.getByRole("term").filter({ hasText: /^Rotation$/ })
   ).toBeVisible()
 
-  // Closing the point's details clears the point: the card keeps its place and its line.
+  // Closing the point's details clears the point: the panel keeps its place and its line.
   await page
     .getByRole("region", { name: "Clicked point details" })
     .getByRole("button", { name: "Close the point details" })
     .click()
-  await expect(
-    cell.getByText("Click a point to show its unit cell.")
-  ).toBeVisible()
+  await expect(cell.getByText("Click a point", { exact: true })).toBeVisible()
 
-  await cell
-    .getByRole("button", { name: "Collapse the crystal orientation" })
-    .click()
+  await cell.getByRole("button", { name: "Collapse the side panel" }).click()
   await expect(cell).toHaveCount(0)
   await page.reload()
-  const strip = page.getByRole("button", {
-    name: "Show the crystal orientation",
-  })
+  const strip = page.getByRole("button", { name: "Show the side panel" })
   await expect(strip).toBeVisible()
   await strip.click()
   await expect(cell).toBeVisible()
+})
+
+test("a filter step and the clip count the records they keep, and the kept ones become the selection", async ({
+  page,
+}) => {
+  await openMap(page)
+  const panel = page.getByRole("region", { name: "Side panel" })
+  const fields = page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith("/map/fields")
+  )
+  await panel.getByRole("tab", { name: "Clip & Filter" }).click()
+  expect((await fields).status()).toBe(200)
+  const bar = page.getByRole("group", { name: "Filter" })
+  const total = /^([\d,]+) of ([\d,]+) kept$/
+  await expect(bar.getByRole("status")).toHaveText(total)
+  const all = (await bar.getByRole("status").textContent())?.match(total)?.[2]
+
+  await panel.getByRole("button", { name: "Add step" }).click()
+  const value = panel.getByRole("textbox", { name: "Step 1 value" })
+  // Goodness at least its largest value keeps the best records only.
+  const largest = await value.getAttribute("placeholder")
+  await value.fill("1e9")
+  await value.press("Enter")
+  await expect(panel.getByRole("cell", { name: "Step 1 kept" })).toHaveText("0")
+  await expect(bar.getByRole("status")).toHaveText(`0 of ${all ?? ""} kept`)
+  await value.fill("")
+  await value.press("Enter")
+  await expect(panel.getByRole("cell", { name: "Step 1 kept" })).toHaveText(
+    all ?? ""
+  )
+  expect(largest).not.toBeNull()
+
+  // A half-space at the middle of the plotted Y keeps part of the records.
+  await panel.getByRole("checkbox", { name: "Clip on" }).click()
+  await panel.getByRole("button", { name: "Half-space" }).click()
+  const kept = panel.getByRole("status")
+  await expect(kept).toHaveText(/^[\d,]+$/)
+  await bar.getByRole("button", { name: "Hide" }).click()
+  await expect(plot2d(page)).toBeVisible()
+  await bar.getByRole("button", { name: "Use as selection" }).click()
+  await expect(
+    page.getByRole("button", { name: "Clear selection" })
+  ).toBeVisible()
+})
+
+test("the clip's normal and position stay across 2D and 3D", async ({
+  page,
+}) => {
+  // I1 has no depths: 3D plots the motors' X, Y, Z, so F (from Y and Z) is a normal there, not in 2D (X, H).
+  await openMap(page)
+  await page.getByRole("button", { name: "3D" }).click()
+  const panel = page.getByRole("region", { name: "Side panel" })
+  await panel.getByRole("tab", { name: "Clip & Filter" }).click()
+  await panel.getByRole("checkbox", { name: "Clip on" }).click()
+  await choose(page, "Clip normal", /^F/)
+  const position = panel.getByRole("textbox", { name: "Clip position (µm)" })
+  await position.fill("1")
+  await position.press("Enter")
+  await page.getByRole("button", { name: "2D" }).click()
+  await expect(panel.getByRole("combobox", { name: "Clip normal" })).toHaveText(
+    /^H/
+  )
+  await page.getByRole("button", { name: "3D" }).click()
+  await expect(panel.getByRole("combobox", { name: "Clip normal" })).toHaveText(
+    /^F/
+  )
+  await expect(position).toHaveValue("1")
 })
 
 test("a product that fails keeps the last plot and says it is stale", async ({

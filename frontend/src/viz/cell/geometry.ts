@@ -238,6 +238,20 @@ export function cameraBasis({ yaw, pitch }: Camera): CameraBasis {
   return { right, up: cross(toward, right), toward }
 }
 
+/**
+ * The camera that looks from `direction` (a unit vector from the scene toward the camera, as the
+ * 3D map's camera reports it): its yaw and pitch, the pitch kept within ±89° (this camera keeps Y up).
+ */
+export function cameraFromDirection(direction: Vec3): Camera {
+  const [x, y, z] = direction
+  const len = Math.hypot(x, y, z) || 1
+  const pitch = (Math.asin(Math.max(-1, Math.min(1, y / len))) * 180) / Math.PI
+  return {
+    yaw: (Math.atan2(z / len, -x / len) * 180) / Math.PI,
+    pitch: Math.max(-89, Math.min(89, pitch)),
+  }
+}
+
 /** A drag of (dx, dy) CSS px: 0.6° a pixel, the pitch kept within ±89°. */
 export function dragged(camera: Camera, dx: number, dy: number): Camera {
   return {

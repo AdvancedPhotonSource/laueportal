@@ -87,6 +87,53 @@ export interface RodriguesStep {
   step: number
 }
 
+/** A filter step's comparison: at least, at most, or within [low, high]. */
+export const FILTER_OPS = ["ge", "le", "in"] as const
+export type FilterOp = (typeof FILTER_OPS)[number]
+
+/**
+ * One row of the map's filter steps: a field of the map fields product (`GET …/map/fields`), a
+ * comparison and its bounds (`low` for "ge" and "in", `high` for "le" and "in"; null: not typed).
+ */
+export interface FilterStep {
+  on: boolean
+  field: string
+  op: FilterOp
+  low: number | null
+  high: number | null
+}
+
+export const MAX_FILTER_STEPS = 12
+
+export const CLIP_KINDS = ["slab", "half"] as const
+export type ClipKind = (typeof CLIP_KINDS)[number]
+
+/**
+ * The map's clip: a slab (the records within `thickness` / 2 of a plane) or a half-space (those on
+ * the side the normal points to), inverted or not. The normal is a plotted axis or a direction made
+ * of plotted axes (H, F); null: the last plotted axis. The plane's position (µm along the normal)
+ * names its run and its normal, as the Rodrigues step names its run: another run, or another
+ * normal (one the plotted axes fall back to), starts at the middle.
+ */
+export interface ClipSettings {
+  on: boolean
+  kind: ClipKind
+  normal: string | null
+  /** µm, above 0. */
+  thickness: number
+  invert: boolean
+  /** The plane's position for one run and one normal (µm along it). */
+  position: { indexingId: number; normal: string; value: number } | null
+}
+
+/** How the records a filter or clip leaves out are drawn. */
+export const FILTERED_STYLES = ["show", "dim", "hide"] as const
+export type FilteredStyleChoice = (typeof FILTERED_STYLES)[number]
+
+/** The right panel's tabs. */
+export const MAP_PANELS = ["filter", "cell"] as const
+export type MapPanel = (typeof MAP_PANELS)[number]
+
 /** The Color Map tab's settings. The colour mode and 2D/3D are the URL's. */
 export interface MapSettings {
   /** Per scalar mode. */
@@ -109,10 +156,17 @@ export interface MapSettings {
   /** CSS px, 1 to 75. */
   markerSize: number
   nonIndexed: NonIndexedColor
-  /** The crystal-orientation card is collapsed to its strip. */
+  /** The right panel (Clip & Filter, Crystal) is collapsed to its strip. */
   cellCollapsed: boolean
-  /** The card draws the beam's direction from the a, b, c origin. */
+  /** The crystal view draws the beam's direction through the a, b, c origin. */
   cellBeam: boolean
+  /** The crystal view looks from where the 3D map's camera looks (lab axes only). */
+  cellFollow: boolean
+  /** The right panel's open tab. */
+  panel: MapPanel
+  filterSteps: readonly FilterStep[]
+  clip: ClipSettings
+  filteredStyle: FilteredStyleChoice
 }
 
 export const POLE_SCHEMES = ["hsv", "ipf", "uniform"] as const
@@ -220,6 +274,18 @@ export const DEFAULT_MAP: MapSettings = {
   nonIndexed: "gray",
   cellCollapsed: false,
   cellBeam: true,
+  cellFollow: false,
+  panel: "cell",
+  filterSteps: [],
+  clip: {
+    on: false,
+    kind: "slab",
+    normal: null,
+    thickness: 2,
+    invert: false,
+    position: null,
+  },
+  filteredStyle: "dim",
 }
 
 export const DEFAULT_POLE: PoleSettings = {
@@ -360,6 +426,59 @@ export function readMap(value: unknown): MapSettings {
         : DEFAULT_MAP.cellCollapsed,
     cellBeam:
       typeof v.cellBeam === "boolean" ? v.cellBeam : DEFAULT_MAP.cellBeam,
+    cellFollow:
+      typeof v.cellFollow === "boolean" ? v.cellFollow : DEFAULT_MAP.cellFollow,
+    panel: oneOf(MAP_PANELS, v.panel, DEFAULT_MAP.panel),
+    filterSteps: Array.isArray(v.filterSteps)
+      ? v.filterSteps
+          .slice(0, MAX_FILTER_STEPS)
+          .flatMap((step) => readFilterStep(step) ?? [])
+      : DEFAULT_MAP.filterSteps,
+    clip: readClip(v.clip),
+    filteredStyle: oneOf(
+      FILTERED_STYLES,
+      v.filteredStyle,
+      DEFAULT_MAP.filteredStyle
+    ),
+  }
+}
+
+const bound = (value: unknown): number | null => (finite(value) ? value : null)
+
+function readFilterStep(value: unknown): FilterStep | null {
+  const { on, field, op, low, high } = record(value)
+  if (typeof field !== "string" || field === "") return null
+  return {
+    on: typeof on === "boolean" ? on : true,
+    field,
+    op: oneOf(FILTER_OPS, op, "ge"),
+    low: bound(low),
+    high: bound(high),
+  }
+}
+
+function readClip(value: unknown): ClipSettings {
+  const v = record(value)
+  const fallback = DEFAULT_MAP.clip
+  const position = record(v.position)
+  return {
+    on: typeof v.on === "boolean" ? v.on : fallback.on,
+    kind: oneOf(CLIP_KINDS, v.kind, fallback.kind),
+    normal: typeof v.normal === "string" && v.normal !== "" ? v.normal : null,
+    thickness:
+      finite(v.thickness) && v.thickness > 0 ? v.thickness : fallback.thickness,
+    invert: typeof v.invert === "boolean" ? v.invert : fallback.invert,
+    position:
+      isStep(position.indexingId) &&
+      position.indexingId > 0 &&
+      typeof position.normal === "string" &&
+      finite(position.value)
+        ? {
+            indexingId: position.indexingId,
+            normal: position.normal,
+            value: position.value,
+          }
+        : null,
   }
 }
 

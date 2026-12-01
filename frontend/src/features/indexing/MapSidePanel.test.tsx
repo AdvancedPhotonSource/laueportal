@@ -12,7 +12,8 @@ import {
   resetIndexingViewerStore,
 } from "@/test/indexing"
 import { byRole, cleanup, click, render, stubMatchMedia } from "@/test/render"
-import { UnitCellCard } from "./UnitCellCard"
+import { createCameraFeed, type CameraFeed } from "@/viz"
+import { MapSidePanel } from "./MapSidePanel"
 import { useIndexingViewerStore } from "./viewer-store"
 
 const REFERENCE = [
@@ -21,10 +22,11 @@ const REFERENCE = [
   [0, 0, K],
 ]
 
-/** The card for run I1, the points API answering `points` by step (any other step is a 404). */
+/** The side panel for run I1, the points API answering `points` by step (any other step is a 404). */
 async function renderCard(
   step: number | undefined,
-  points: Record<number, PointDetails> = {}
+  points: Record<number, PointDetails> = {},
+  feed: CameraFeed | null = null
 ) {
   stubMatchMedia()
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)
@@ -55,12 +57,17 @@ async function renderCard(
   await render(
     <ThemeProvider>
       <QueryClientProvider client={createQueryClient()}>
-        <UnitCellCard
+        <MapSidePanel
           indexingId={1}
           step={step}
           patternIndex={null}
           axes={["X", "Y"]}
           scope={{ pattern0_only: true, min_peaks: 3 }}
+          feed={feed}
+          fields={null}
+          clipState={{ normal: "Y", normals: [], range: null, position: null }}
+          stepCounts={[]}
+          clipCount={null}
         />
       </QueryClientProvider>
     </ThemeProvider>
@@ -81,12 +88,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("UnitCellCard", () => {
+describe("MapSidePanel's Crystal tab", () => {
   it("shows one line and asks for nothing before a click", async () => {
     const requests = await renderCard(undefined)
-    expect(document.body.textContent).toContain(
-      "Click a point to show its unit cell."
-    )
+    expect(document.body.textContent).toContain("Click a point")
     expect(requests.filter((path) => path.includes("/points/"))).toEqual([])
   })
 
@@ -96,7 +101,7 @@ describe("UnitCellCard", () => {
     })
     await settle()
     expect(byRole("img", /unit cell of step 3, pattern 0/)).toHaveLength(1)
-    const list = byRole("region", "Crystal orientation")[0]
+    const list = byRole("region", "Side panel")[0]
     expect(list?.textContent).toContain("Ni · SG 225")
     expect(list?.textContent).toContain("0.3524 0.3524 0.3524")
     expect(list?.textContent).toContain("0.00°")
@@ -130,11 +135,11 @@ describe("UnitCellCard", () => {
 
   it("collapses to a strip and opens again, the choice stored", async () => {
     await renderCard(undefined)
-    await click(byRole("button", "Collapse the crystal orientation")[0])
-    expect(byRole("region", "Crystal orientation")).toHaveLength(0)
+    await click(byRole("button", "Collapse the side panel")[0])
+    expect(byRole("region", "Side panel")).toHaveLength(0)
     expect(useIndexingViewerStore.getState().map.cellCollapsed).toBe(true)
-    await click(byRole("button", "Show the crystal orientation")[0])
-    expect(byRole("region", "Crystal orientation")).toHaveLength(1)
+    await click(byRole("button", "Show the side panel")[0])
+    expect(byRole("region", "Side panel")).toHaveLength(1)
     expect(useIndexingViewerStore.getState().map.cellCollapsed).toBe(false)
   })
 
@@ -142,5 +147,23 @@ describe("UnitCellCard", () => {
     await renderCard(undefined)
     await click(byRole("button", "Beam")[0])
     expect(useIndexingViewerStore.getState().map.cellBeam).toBe(false)
+  })
+
+  it("follows the map's camera only where it can be followed", async () => {
+    await renderCard(undefined)
+    expect(byRole("button", "Follow map")[0]?.hasAttribute("disabled")).toBe(
+      true
+    )
+    cleanup()
+    await renderCard(undefined, {}, createCameraFeed())
+    await click(byRole("button", "Follow map")[0])
+    expect(useIndexingViewerStore.getState().map.cellFollow).toBe(true)
+  })
+
+  it("keeps the tab chosen", async () => {
+    await renderCard(undefined)
+    await click(byRole("tab", "Clip & Filter")[0])
+    expect(useIndexingViewerStore.getState().map.panel).toBe("filter")
+    expect(document.body.textContent).toContain("Filter steps")
   })
 })

@@ -22,6 +22,8 @@ import {
   getGetCalibrationFrameUrl,
   getGetIndexingDetectorImageQueryKey,
   getGetIndexingDetectorImageUrl,
+  getGetIndexingMapFieldsQueryKey,
+  getGetIndexingMapFieldsUrl,
   getGetIndexingMapQueryKey,
   getGetIndexingMapUrl,
   getGetIndexingPoleFigureQueryKey,
@@ -32,6 +34,7 @@ import {
   getGetReconstructionReferenceUrl,
 } from "./generated/endpoints"
 import type {
+  GetIndexingMapFieldsParams,
   GetIndexingMapParams,
   GetIndexingPoleFigureParams,
   MapColor,
@@ -188,6 +191,40 @@ export function decodeMapProduct(bytes: Uint8Array): MapProduct {
             b: typed(table, "b", Uint8Array),
           },
     indexed: flags(table, "indexed"),
+  }
+}
+
+/** A field of the map's records (`GET …/map/fields`): its column name and lauelab's label. */
+export interface MapField {
+  value: string
+  label: string
+}
+
+/**
+ * The values the Color Map filters by, one entry per record of the map of the same scope, in its
+ * order: the records' keys and a float64 column per field (NaN: no value).
+ */
+export interface MapFields {
+  length: number
+  step: Int32Array
+  patternIndex: Int32Array
+  fields: MapField[]
+  values: Record<string, Float64Array>
+}
+
+/** The map fields' Arrow stream as typed arrays and its field list. */
+export function decodeMapFields(bytes: Uint8Array): MapFields {
+  const table = tableFromIPC(bytes)
+  const { fields } = metadata(table) as { fields: MapField[] }
+  const values: Record<string, Float64Array> = {}
+  for (const field of fields)
+    values[field.value] = typed(table, field.value, Float64Array)
+  return {
+    length: table.numRows,
+    step: typed(table, "step", Int32Array),
+    patternIndex: typed(table, "pattern_index", Int32Array),
+    fields,
+    values,
   }
 }
 
@@ -373,6 +410,20 @@ export function useMapProduct(
     [...getGetIndexingMapQueryKey(indexingId, params), "arrow"],
     getGetIndexingMapUrl(indexingId, params),
     decodeMapProduct,
+    { enabled: options.enabled ?? true }
+  )
+}
+
+/** The map's filter fields (`GET …/map/fields`), decoded; `params` is the scope. */
+export function useMapFields(
+  indexingId: number,
+  params: GetIndexingMapFieldsParams,
+  options: { enabled?: boolean } = {}
+): UseQueryResult<MapFields, ErrorType<unknown>> {
+  return useProduct(
+    [...getGetIndexingMapFieldsQueryKey(indexingId, params), "arrow"],
+    getGetIndexingMapFieldsUrl(indexingId, params),
+    decodeMapFields,
     { enabled: options.enabled ?? true }
   )
 }

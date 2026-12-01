@@ -1,6 +1,8 @@
 // The unit-cell view's Canvas2D drawing: the cell in perspective (front edges solid and stronger
 // the nearer they are, hidden ones dashed, the faces toward the viewer faintly tinted), its a, b, c
-// arrows, the beam's direction from their origin, and the X, Y, Z triad.
+// arrows, the beam's direction through their origin, and the X, Y, Z triad. The camera turns about
+// the a, b, c origin, which stays at the canvas's centre, so the beam keeps its place on screen
+// from one cell to the next.
 
 import {
   add,
@@ -8,9 +10,11 @@ import {
   cellEdges,
   cellFaces,
   cellRadius,
+  norm,
   originCorner,
   project,
   scale,
+  sub,
   type Camera,
   type CameraBasis,
   type Mat3,
@@ -38,14 +42,16 @@ export interface CellDrawing {
   theme: CellTheme
 }
 
-/** The camera's distance from the centre, in cell radii: enough perspective to tell the near side. */
-export const PERSPECTIVE = 3.2
+/** The camera's distance from the origin, in reaches (the farthest corner's distance from it). */
+export const PERSPECTIVE = 2.6
 
 const AXIS_NAMES = ["a", "b", "c"] as const
 
 interface View {
   ctx: CanvasRenderingContext2D
   basis: CameraBasis
+  /** The point at the canvas's centre, about which the camera turns (the a, b, c origin). */
+  pivot: Vec3
   eye: number
   cx: number
   cy: number
@@ -58,10 +64,10 @@ interface View {
 
 /** Screen x and y (CSS px) and depth of a scene point. */
 export function toScreen(
-  view: Pick<View, "basis" | "eye" | "cx" | "cy" | "s">,
+  view: Pick<View, "basis" | "pivot" | "eye" | "cx" | "cy" | "s">,
   p: Vec3
 ): Vec3 {
-  const [x, y, z] = project(view.basis, p)
+  const [x, y, z] = project(view.basis, sub(p, view.pivot))
   const f = view.eye / Math.max(1e-3, view.eye - z)
   return [view.cx + x * view.s * f, view.cy - y * view.s * f, z]
 }
@@ -69,18 +75,21 @@ export function toScreen(
 export function drawUnitCell(ctx: CanvasRenderingContext2D, d: CellDrawing) {
   ctx.clearRect(0, 0, d.width, d.height)
   const radius = cellRadius(d.direct) || 1
+  const o = originCorner(d.direct)
+  const reach = cellReach(d.direct) || 1
   const view: View = {
     ctx,
     basis: cameraBasis(d.camera),
-    eye: radius * PERSPECTIVE,
+    pivot: o,
+    eye: reach * PERSPECTIVE,
     cx: d.width / 2,
-    cy: d.height / 2 - 4,
-    s: (Math.min(d.width, d.height) * 0.33) / radius,
+    cy: d.height / 2,
+    s: (Math.min(d.width, d.height) * 0.36) / reach,
     width: d.width,
     height: d.height,
     theme: d.theme,
   }
-  const eye = scale(view.basis.toward, view.eye)
+  const eye = add(o, scale(view.basis.toward, view.eye))
 
   for (const face of cellFaces(d.direct, eye)) {
     if (!face.front) continue
@@ -113,7 +122,6 @@ export function drawUnitCell(ctx: CanvasRenderingContext2D, d: CellDrawing) {
     })
   }
 
-  const o = originCorner(d.direct)
   d.direct.forEach((vector, i) => {
     const tip = add(o, vector)
     const color = d.theme.axes[i] ?? d.theme.foreground
@@ -129,17 +137,34 @@ export function drawUnitCell(ctx: CanvasRenderingContext2D, d: CellDrawing) {
     tipLabel(view, o, tip, AXIS_NAMES[i] ?? "", color, 12)
   })
 
-  if (d.showBeam) beam(view, o, radius)
+  if (d.showBeam) beam(view, o, reach)
   triad(view, 30, d.height - 28)
 }
 
-/** The beam's direction (+Z) from the a, b, c origin: dotted, an arrow downstream. */
-function beam(view: View, origin: Vec3, radius: number) {
-  const r = radius * 1.45
+/** The farthest corner's distance from the a, b, c origin. */
+function cellReach(direct: Mat3): number {
+  const [a, b, c] = direct
+  let reach = 0
+  for (const i of [0, 1])
+    for (const j of [0, 1])
+      for (const k of [0, 1])
+        reach = Math.max(
+          reach,
+          norm(add(add(scale(a, i), scale(b, j)), scale(c, k)))
+        )
+  return reach
+}
+
+/** The beam (+Z) through the a, b, c origin: dotted, an arrow downstream. */
+function beam(view: View, origin: Vec3, reach: number) {
+  const r = reach * 1.15
   const color = view.theme.beam
   const along = (distance: number) => add(origin, [0, 0, distance])
   const tip = along(r)
-  line(view, origin, along(r * 0.86), color, { width: 1.5, dash: [2, 4] })
+  line(view, along(-r * 0.7), along(r * 0.86), color, {
+    width: 1.5,
+    dash: [2, 4],
+  })
   arrow(view, along(r * 0.8), tip, color, { width: 1.5 })
   tipLabel(view, origin, tip, "beam", color, 10)
 }

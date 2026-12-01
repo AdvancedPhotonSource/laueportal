@@ -32,6 +32,7 @@ import type {
   ForwardCacheList,
   GetIndexingDetectorOverlaysParams,
   GetIndexingLegendParams,
+  GetIndexingMapFieldsParams,
   GetIndexingMapParams,
   GetIndexingPointParams,
   GetIndexingPoleFigureParams,
@@ -1456,6 +1457,129 @@ export function useGetIndexingMap<TData = Awaited<ReturnType<typeof getIndexingM
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetIndexingMapQueryOptions(indexingId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getGetIndexingMapFieldsUrl = (indexingId: number,
+    params?: GetIndexingMapFieldsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/indexing-runs/${indexingId}/map/fields?${stringifiedParams}` : `/api/v1/indexing-runs/${indexingId}/map/fields`
+}
+
+/**
+ * The values the Color Map's filter steps read, one record per record of the map of the same scope, in its
+ * order: `step` and `pattern_index` (int32, the records' keys), then float64 columns `goodness`, `rms_error`,
+ * `n_indexed`, `n_patterns`, `n_peaks` and one per available map axis (`X`, `H`, `depth`, `Xlab`, ...). NaN marks a
+ * missing value (a pattern value of a frame-only record, or an axis lauelab cannot place for a frame of the scope).
+ * The schema metadata's `product` is JSON: `fields`, a list of `{value, label}` in column order. Revalidated by its
+ * `ETag`; 422 `urn:laueportal:problem:product-failed` when lauelab cannot make it; 409 while the artifact is
+ * `ambiguous` or cannot be read; 404 when it has no results, or for an unknown run; 503 when its run directory does
+ * not answer.
+ * @summary Get the values an indexing run's colour map filters by
+ */
+export const getIndexingMapFields = async (indexingId: number,
+    params?: GetIndexingMapFieldsParams, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+
+  return apiFetch<Blob>(getGetIndexingMapFieldsUrl(indexingId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetIndexingMapFieldsQueryKey = (indexingId: number,
+    params?: GetIndexingMapFieldsParams,) => {
+    return [
+    `/api/v1/indexing-runs/${indexingId}/map/fields`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetIndexingMapFieldsQueryOptions = <TData = Awaited<ReturnType<typeof getIndexingMapFields>>, TError = ErrorType<Problem>>(indexingId: number,
+    params?: GetIndexingMapFieldsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIndexingMapFields>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetIndexingMapFieldsQueryKey(indexingId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getIndexingMapFields>>> = ({ signal }) => getIndexingMapFields(indexingId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: indexingId !== null && indexingId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getIndexingMapFields>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetIndexingMapFieldsQueryResult = NonNullable<Awaited<ReturnType<typeof getIndexingMapFields>>>
+export type GetIndexingMapFieldsQueryError = ErrorType<Problem>
+
+
+export function useGetIndexingMapFields<TData = Awaited<ReturnType<typeof getIndexingMapFields>>, TError = ErrorType<Problem>>(
+ indexingId: number,
+    params: undefined |  GetIndexingMapFieldsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIndexingMapFields>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIndexingMapFields>>,
+          TError,
+          Awaited<ReturnType<typeof getIndexingMapFields>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetIndexingMapFields<TData = Awaited<ReturnType<typeof getIndexingMapFields>>, TError = ErrorType<Problem>>(
+ indexingId: number,
+    params?: GetIndexingMapFieldsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIndexingMapFields>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIndexingMapFields>>,
+          TError,
+          Awaited<ReturnType<typeof getIndexingMapFields>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetIndexingMapFields<TData = Awaited<ReturnType<typeof getIndexingMapFields>>, TError = ErrorType<Problem>>(
+ indexingId: number,
+    params?: GetIndexingMapFieldsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIndexingMapFields>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get the values an indexing run's colour map filters by
+ */
+
+export function useGetIndexingMapFields<TData = Awaited<ReturnType<typeof getIndexingMapFields>>, TError = ErrorType<Problem>>(
+ indexingId: number,
+    params?: GetIndexingMapFieldsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIndexingMapFields>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetIndexingMapFieldsQueryOptions(indexingId,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

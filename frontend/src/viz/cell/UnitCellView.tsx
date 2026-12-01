@@ -23,6 +23,8 @@ export interface UnitCellViewProps {
   /** A camera the caller keeps (with `onCameraChange`); else the view keeps its own. */
   camera?: Camera
   onCameraChange?: (camera: Camera) => void
+  /** The camera follows another view: no drag, no reset. */
+  locked?: boolean
 }
 
 /**
@@ -38,6 +40,7 @@ export function UnitCellView({
   className,
   camera: shownCamera,
   onCameraChange,
+  locked = false,
 }: UnitCellViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [ownCamera, setOwnCamera] = useState<Camera>(DEFAULT_CAMERA)
@@ -102,8 +105,12 @@ export function UnitCellView({
         ref={canvasRef}
         role="img"
         aria-label={label}
-        className="absolute inset-0 size-full cursor-grab touch-none rounded-md bg-muted/40 active:cursor-grabbing"
+        className={cn(
+          "absolute inset-0 size-full touch-none rounded-md bg-muted/40",
+          !locked && "cursor-grab active:cursor-grabbing"
+        )}
         onPointerDown={(event) => {
+          if (locked) return
           event.currentTarget.setPointerCapture(event.pointerId)
           drag.current = { x: event.clientX, y: event.clientY, camera }
         }}
@@ -125,21 +132,23 @@ export function UnitCellView({
           drag.current = null
         }}
         onDoubleClick={() => {
-          setCamera(DEFAULT_CAMERA)
+          if (!locked) setCamera(DEFAULT_CAMERA)
         }}
       />
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="absolute top-1 right-1"
-        aria-label="Reset the view"
-        title="Reset the view"
-        onClick={() => {
-          setCamera(DEFAULT_CAMERA)
-        }}
-      >
-        <RotateCcwIcon aria-hidden />
-      </Button>
+      {!locked && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="absolute top-1 right-1"
+          aria-label="Reset the view"
+          title="Reset the view"
+          onClick={() => {
+            setCamera(DEFAULT_CAMERA)
+          }}
+        >
+          <RotateCcwIcon aria-hidden />
+        </Button>
+      )}
     </div>
   )
 }

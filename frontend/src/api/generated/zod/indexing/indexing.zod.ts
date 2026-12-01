@@ -616,6 +616,40 @@ export const GetIndexingMapQueryParams = zod.object({
 export const GetIndexingMapResponse = zod.unknown()
 
 /**
+ * The values the Color Map's filter steps read, one record per record of the map of the same scope, in its
+ * order: `step` and `pattern_index` (int32, the records' keys), then float64 columns `goodness`, `rms_error`,
+ * `n_indexed`, `n_patterns`, `n_peaks` and one per available map axis (`X`, `H`, `depth`, `Xlab`, ...). NaN marks a
+ * missing value (a pattern value of a frame-only record, or an axis lauelab cannot place for a frame of the scope).
+ * The schema metadata's `product` is JSON: `fields`, a list of `{value, label}` in column order. Revalidated by its
+ * `ETag`; 422 `urn:laueportal:problem:product-failed` when lauelab cannot make it; 409 while the artifact is
+ * `ambiguous` or cannot be read; 404 when it has no results, or for an unknown run; 503 when its run directory does
+ * not answer.
+ * @summary Get the values an indexing run's colour map filters by
+ */
+export const getIndexingMapFieldsPathIndexingIdMin = 0;
+export const getIndexingMapFieldsPathIndexingIdMax = 9223372036854776000;
+
+
+
+export const GetIndexingMapFieldsParams = zod.object({
+  "indexing_id": zod.int().min(getIndexingMapFieldsPathIndexingIdMin).max(getIndexingMapFieldsPathIndexingIdMax).describe('The indexing run\'s ID (`I<id>`).')
+})
+
+export const getIndexingMapFieldsQueryPattern0OnlyDefault = true;
+export const getIndexingMapFieldsQueryMinPeaksDefault = 4;
+export const getIndexingMapFieldsQueryMinPeaksMin = 0;
+export const getIndexingMapFieldsQueryMinPeaksMax = 100000;
+
+
+
+export const GetIndexingMapFieldsQueryParams = zod.object({
+  "pattern0_only": zod.boolean().default(getIndexingMapFieldsQueryPattern0OnlyDefault).describe('Only pattern rank 0 of each frame (the primary pattern); false: every pattern.'),
+  "min_peaks": zod.int().min(getIndexingMapFieldsQueryMinPeaksMin).max(getIndexingMapFieldsQueryMinPeaksMax).default(getIndexingMapFieldsQueryMinPeaksDefault).describe('The fewest detected peaks a step needs to be kept (default 4); 0 keeps every step. The scope bar\'s \'Skip steps with peaks ≤ N\' sends N + 1, and 0 for N = 0.')
+})
+
+export const GetIndexingMapFieldsResponse = zod.unknown()
+
+/**
  * The patterns within the scope (lauelab's `pattern_table`), on the grid
  * query protocol as `…/peaks`: every field sorts and filters (`frame_id`, `astar`, `bstar`, `cstar`, `structure`
  * and `input_image` as text; the others as numbers); default order `id` (the results'). Revalidated by its `ETag`.

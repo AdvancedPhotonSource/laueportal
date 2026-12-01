@@ -14,6 +14,16 @@ export interface PointsLayer {
   size: number
   shape: MarkerShape
   selected: Uint8Array | null
+  /** The points a filter left out (1), drawn faint under the others. */
+  dimmed: Uint8Array | null
+}
+
+/** A line a·x + b·y = c in data coordinates, drawn across the plot (dashed for `dashed`). */
+export interface GuideLine {
+  a: number
+  b: number
+  c: number
+  dashed?: boolean
 }
 
 export interface Decorations {
@@ -23,6 +33,8 @@ export interface Decorations {
     center: readonly [number, number] | null
     colorRadius: number | null
   } | null
+  /** Lines across the plot (a slab's planes seen edge-on). */
+  guides: readonly GuideLine[] | null
   /** The hovered point's index, or -1. */
   hover: number
   /** The lasso being drawn (flat plot pixels), or the box's two corners. */
@@ -85,6 +97,7 @@ export class ScatterRenderer {
       size: layer.size * dpr,
       shape: layer.shape,
       selected: layer.selected,
+      dimmed: layer.dimmed,
       ringSize: (layer.size + 8) * dpr,
       ringWidth: Math.max(1, Math.round(2 * dpr)),
       ringColor: this.ringColor,
@@ -132,6 +145,7 @@ export class ScatterRenderer {
     ctx.fillStyle = theme.foreground
     const plot = { width: box.width, height: box.height }
     if (deco.pole) drawPole(ctx, live, plot, deco.pole)
+    if (deco.guides) drawGuides(ctx, live, plot, deco.guides)
     if (layer && deco.hover >= 0) {
       const [hx, hy] = toScreen(
         live,
@@ -151,6 +165,43 @@ export class ScatterRenderer {
       drawAxes(ctx, live, box, deco.axes, theme)
     }
   }
+}
+
+/** Each guide clipped to the view: the segment between its two crossings of the view's edges. */
+function drawGuides(
+  ctx: CanvasRenderingContext2D,
+  view: View,
+  plot: Size,
+  guides: readonly GuideLine[]
+): void {
+  ctx.save()
+  ctx.lineWidth = 1.5
+  for (const { a, b, c, dashed } of guides) {
+    const ends: [number, number][] = []
+    if (Math.abs(b) > 1e-12)
+      for (const x of [view.x0, view.x1]) {
+        const y = (c - a * x) / b
+        if (y >= view.y0 && y <= view.y1) ends.push([x, y])
+      }
+    if (Math.abs(a) > 1e-12)
+      for (const y of [view.y0, view.y1]) {
+        const x = (c - b * y) / a
+        if (x >= view.x0 && x <= view.x1) ends.push([x, y])
+      }
+    if (ends.length < 2) continue
+    const [p, q] = [ends[0], ends[ends.length - 1]] as [
+      [number, number],
+      [number, number],
+    ]
+    const [px, py] = toScreen(view, plot, p[0], p[1])
+    const [qx, qy] = toScreen(view, plot, q[0], q[1])
+    ctx.setLineDash(dashed ? [4, 4] : [])
+    ctx.beginPath()
+    ctx.moveTo(px, py)
+    ctx.lineTo(qx, qy)
+    ctx.stroke()
+  }
+  ctx.restore()
 }
 
 function drawPole(

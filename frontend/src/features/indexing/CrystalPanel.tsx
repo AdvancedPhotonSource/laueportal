@@ -1,17 +1,19 @@
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { useMemo, useState } from "react"
 
 import { ApiError, useGetIndexingPoint, type PointDetails } from "@/api"
 import { DefinitionList, type Definition } from "@/components/DefinitionList"
 import { ErrorState } from "@/components/ErrorState"
 import { LoadingState } from "@/components/LoadingState"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { surface } from "@/lib/styles"
 import { cn } from "@/lib/utils"
-import { DEFAULT_CAMERA, UnitCellView, type Camera } from "@/viz"
+import {
+  cameraFromDirection,
+  UnitCellView,
+  useCameraFeed,
+  type Camera,
+  type CameraFeed,
+} from "@/viz"
 import {
   direction,
   orientedPatterns,
@@ -27,24 +29,30 @@ interface CellViewProps {
   showBeam: boolean
   camera: Camera
   onCameraChange: (camera: Camera) => void
+  /** The camera follows the 3D map's: no drag. */
+  locked: boolean
 }
 
 const PRESSED =
   "aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary aria-pressed:hover:text-primary-foreground"
 
 /**
- * The Color Map tab's crystal-orientation card, beside the map: the clicked point's unit cell in
- * beamline coordinates (`UnitCellView`) and its lattice parameters, or one line before a click. It
- * reads the point's details (`GET …/points/{step}`, the request of the point's card, so one fetch
- * serves both) and keeps the previous cell while the next loads. Collapsed, it is a strip that
- * opens it again; the choice is stored (`map.cellCollapsed`).
+ * The Color Map's Crystal tab: the clicked point's unit cell in beamline coordinates
+ * (`UnitCellView`, turning about the a, b, c origin) and its lattice parameters, or one line before
+ * a click. It reads the point's details (`GET …/points/{step}`, the request of the point's card, so
+ * one fetch serves both) and keeps the previous cell while the next loads. "Follow map" makes the
+ * cell look from where the 3D map's camera looks (`feed`; null where the plotted axes are not the
+ * lab's X, Y, Z, in order).
  */
-export function UnitCellCard({
+export function CrystalPanel({
   indexingId,
   step,
   patternIndex,
   axes,
   scope,
+  camera,
+  onCameraChange,
+  feed,
 }: {
   indexingId: number
   /** The clicked step; undefined before a click. */
@@ -53,82 +61,70 @@ export function UnitCellCard({
   patternIndex: number | null
   axes: readonly string[]
   scope: ScopeParams
+  /** Held by the caller, so it stays across points and tabs. */
+  camera: Camera
+  onCameraChange: (camera: Camera) => void
+  feed: CameraFeed | null
 }) {
-  const collapsed = useIndexingViewerStore((state) => state.map.cellCollapsed)
   const showBeam = useIndexingViewerStore((state) => state.map.cellBeam)
+  const follow = useIndexingViewerStore((state) => state.map.cellFollow)
   const setMap = useIndexingViewerStore((state) => state.setMap)
-  // Held here, so it stays across points, a step without a cell and a failed request.
-  const [camera, setCamera] = useState<Camera>(DEFAULT_CAMERA)
-
-  if (collapsed) {
-    return (
-      <button
-        type="button"
-        aria-label="Show the crystal orientation"
-        title="Show the crystal orientation"
-        className={cn(
-          surface,
-          "flex w-full items-center gap-2 px-3 py-2 text-sm font-medium hover:bg-muted xl:h-56 xl:w-10 xl:flex-col xl:px-0 xl:py-3"
-        )}
-        onClick={() => {
-          setMap({ cellCollapsed: false })
-        }}
-      >
-        <ChevronLeftIcon aria-hidden className="size-4 shrink-0" />
-        <span className="xl:[writing-mode:vertical-rl]">
-          Crystal orientation
-        </span>
-      </button>
-    )
-  }
+  const following = follow && feed !== null
+  const mapView = useCameraFeed(following ? feed : null)
+  const shownCamera =
+    following && mapView ? cameraFromDirection(mapView.direction) : camera
 
   return (
-    <Card size="sm" role="region" aria-label="Crystal orientation">
-      <CardHeader className="flex items-center gap-1.5 py-1.5">
-        <CardTitle>
-          <h3>Crystal orientation</h3>
-        </CardTitle>
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-1.5">
         <Toggle
           variant="outline"
           size="sm"
-          className={cn("ml-auto h-6 px-2 text-xs", PRESSED)}
+          className={cn("h-6 px-2 text-xs", PRESSED)}
           pressed={showBeam}
           onPressedChange={(pressed) => {
             setMap({ cellBeam: pressed })
           }}
-          title="The beam's direction from the a, b, c origin"
+          title="The beam's direction through the a, b, c origin"
         >
           Beam
         </Toggle>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Collapse the crystal orientation"
-          title="Collapse"
-          onClick={() => {
-            setMap({ cellCollapsed: true })
+        <Toggle
+          variant="outline"
+          size="sm"
+          className={cn("h-6 px-2 text-xs", PRESSED)}
+          pressed={following}
+          disabled={feed === null}
+          onPressedChange={(pressed) => {
+            setMap({ cellFollow: pressed })
           }}
+          title={
+            feed === null
+              ? "Needs the 3D map with X lab, Y lab, Z lab"
+              : "Look from where the 3D map looks"
+          }
         >
-          <ChevronRightIcon aria-hidden />
-        </Button>
-      </CardHeader>
-      <CardContent>
-        {step === undefined ? (
-          <p className="text-muted-foreground">
-            Click a point to show its unit cell.
-          </p>
-        ) : (
-          <PointCell
-            indexingId={indexingId}
-            step={step}
-            patternIndex={patternIndex}
-            axes={axes}
-            scope={scope}
-            view={{ showBeam, camera, onCameraChange: setCamera }}
-          />
-        )}
-      </CardContent>
-    </Card>
+          Follow map
+        </Toggle>
+      </div>
+      {step === undefined ? (
+        <p className="text-muted-foreground">Click a point</p>
+      ) : (
+        <PointCell
+          indexingId={indexingId}
+          step={step}
+          patternIndex={patternIndex}
+          axes={axes}
+          scope={scope}
+          view={{
+            showBeam,
+            camera: shownCamera,
+            onCameraChange,
+            locked: following,
+          }}
+        />
+      )}
+    </div>
   )
 }
 
@@ -253,6 +249,7 @@ function CellBody({
         showBeam={view.showBeam}
         camera={view.camera}
         onCameraChange={view.onCameraChange}
+        locked={view.locked}
         label={`The unit cell of step ${String(point.step)}, pattern ${String(patternIndex)}, in beamline coordinates`}
       />
       <DefinitionList

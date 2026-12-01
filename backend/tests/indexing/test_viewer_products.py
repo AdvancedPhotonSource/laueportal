@@ -171,6 +171,30 @@ def test_the_map_has_a_record_per_selected_pattern_then_per_step_left_without_on
     assert metadata["axes"] == params.get("axes", "X,H").split(",")
 
 
+@pytest.mark.parametrize("scope", [{}, EVERY_STEP], ids=["default-scope", "every-step"])
+def test_the_map_fields_have_the_maps_records_and_lauelabs_values(run: Run, scope: dict[str, Any]) -> None:
+    map_table, _ = arrow(run.get("map", **scope, axes="X,Y,Z"))
+    table, metadata = arrow(run.get("map/fields", **scope))
+
+    assert table["step"].to_pylist() == map_table["step"].to_pylist()
+    assert table["pattern_index"].to_pylist() == map_table["pattern_index"].to_pylist()
+    fields = [field["value"] for field in metadata["fields"]]
+    assert table.schema.names == ["step", "pattern_index", *fields]
+    assert fields[:5] == ["goodness", "rms_error", "n_indexed", "n_patterns", "n_peaks"]
+    data_scope = to_data_scope(
+        pattern0_only=scope.get("pattern0_only", "true") == "true", min_peaks=int(scope.get("min_peaks", 4))
+    )
+    for name in ("goodness", "rms_error", "n_indexed", "n_patterns"):
+        expected = prepare_map(run.dataset, axes=("X", "Y"), color=name, scope=data_scope).colors
+        np.testing.assert_array_equal(table[name].to_numpy(), np.asarray(expected, dtype=float))
+    steps = table["step"].to_numpy()
+    assert table["n_peaks"].to_pylist() == [float(n) for n in np.array([12, 8, 4, 3])[steps]]
+    positions = run.dataset.sample_positions[steps]
+    assert table["X"].to_pylist() == positions[:, 0].tolist()
+    assert table["Z"].to_pylist() == positions[:, 2].tolist()
+    assert {"value": "X", "label": "X motor (um)"} in metadata["fields"]
+
+
 def _rodrigues_custom(dataset: VisualizationDataset) -> tuple[dict[str, Any], dict[str, Any]]:
     matrix = g_ref(dataset)
     return {"color": "rodrigues", "rodrigues_ref": numbers(matrix)}, {

@@ -30,7 +30,7 @@ from laueportal.indexing.schemas import (
 from laueportal.indexing.viewer import ViewerDataset, ViewerSource
 from laueportal.science import products as science
 from laueportal.science.products import MapRequest, PoleFigureRequest, ProductError, RodriguesReference, Surface
-from laueportal.science.viewer import DataScope
+from laueportal.science.viewer import DataScope, available_axes
 
 PRODUCT_FAILED = "urn:laueportal:problem:product-failed"
 """``ProductFailed``'s problem type."""
@@ -195,6 +195,14 @@ def map_product(loaded: ViewerDataset, scope: DataScope, request: MapRequest) ->
         return science.map_stream(loaded.dataset, scope, request)
     except ProductError as error:
         raise ProductFailed("map", error) from error
+
+
+def map_fields_product(loaded: ViewerDataset, scope: DataScope) -> bytes:
+    axes = [value for value, _ in available_axes(loaded.dataset)]
+    try:
+        return science.map_fields_stream(loaded.dataset, scope, axes)
+    except ProductError as error:
+        raise ProductFailed("map fields", error) from error
 
 
 def pole_figure_product(loaded: ViewerDataset, scope: DataScope, request: PoleFigureRequest) -> bytes:

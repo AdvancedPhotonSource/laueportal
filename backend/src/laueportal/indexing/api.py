@@ -500,6 +500,39 @@ async def get_indexing_map(
     return _tagged(ARROW, await to_thread.run_sync(products.map_product, loaded, scope, params), tag)
 
 
+@router.get(
+    "/indexing-runs/{indexing_id}/map/fields",
+    name="getIndexingMapFields",
+    summary="Get the values an indexing run's colour map filters by",
+    response_class=Response,
+    response_model=None,
+    responses=_binary(ARROW, "The map's records' values (Arrow, one record batch)."),
+)
+async def get_indexing_map_fields(
+    indexing_id: IndexingId,
+    scope: ScopeDep,
+    sessions: SessionsDep,
+    settings: SettingsDep,
+    cache: DatasetCacheDep,
+    request: Request,
+    response: Response,
+) -> Response:
+    """The values the Color Map's filter steps read, one record per record of the map of the same scope, in its
+    order: `step` and `pattern_index` (int32, the records' keys), then float64 columns `goodness`, `rms_error`,
+    `n_indexed`, `n_patterns`, `n_peaks` and one per available map axis (`X`, `H`, `depth`, `Xlab`, ...). NaN marks a
+    missing value (a pattern value of a frame-only record, or an axis lauelab cannot place for a frame of the scope).
+    The schema metadata's `product` is JSON: `fields`, a list of `{value, label}` in column order. Revalidated by its
+    `ETag`; 422 `urn:laueportal:problem:product-failed` when lauelab cannot make it; 409 while the artifact is
+    `ambiguous` or cannot be read; 404 when it has no results, or for an unknown run; 503 when its run directory does
+    not answer."""
+    source = await _viewer_source(sessions, indexing_id, settings)
+    tag = products.tag(source, "map-fields", scope)
+    if (unchanged := revalidated(request, response, tag)) is not None:
+        return unchanged
+    loaded = await viewer.load_viewer_dataset(source, cache=cache)
+    return _tagged(ARROW, await to_thread.run_sync(products.map_fields_product, loaded, scope), tag)
+
+
 def pole_figure_request(
     hkl: Annotated[str, Query(description="The HKL family, `h,k,l` (a cubic crystal).")] = "1,0,0",
     surface: Annotated[

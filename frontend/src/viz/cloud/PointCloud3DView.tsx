@@ -1,20 +1,21 @@
 // The map's 3D view. VTK.js is loaded with import() when the view first mounts (its own chunk);
 // without WebGL the view shows a message instead and the 2D views keep working. The colours and
 // the selection mask are memoized on the arrays (and the lookup), as the scatter does.
-import { Maximize2Icon } from "lucide-react"
+import { RotateCcwIcon } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { selectionMask, type LinkedSelection } from "../linked-selection"
+import type { PointFilter } from "../point-filter"
 import {
   colorParts,
   colorsFromParts,
   packColors,
   type NonIndexedColor,
 } from "../scatter/stamp"
-import type { CloudScene } from "./scene"
+import type { CameraView, CloudPlane, CloudScene } from "./scene"
 import type { PointCloudAxes, PointCloudData } from "./types"
 import { webGLAvailable } from "./webgl"
 
@@ -34,9 +35,26 @@ export interface PointCloud3DViewProps {
   onPointClick?: (index: number) => void
   /** The hovered point's details; the view adds its x, y, z below them. */
   renderTooltip?: (index: number) => ReactNode
+  /** The points a filter keeps; the others are drawn faint under them, or hidden. */
+  filter?: PointFilter | null
+  /** A plane drawn across the cloud (a clip). */
+  plane?: CloudPlane | null
+  /** The automatic view (Reset); by default the second axis up. */
+  home?: CameraView
+  /** Buttons that turn the camera to a fixed view, beside Reset. */
+  presets?: readonly ViewPreset[]
+  /** The camera moved (each change). */
+  onCameraChange?: (view: CameraView) => void
   /** The view's accessible name. */
   label?: string
   className?: string
+}
+
+/** A fixed view: its button's text and tooltip, and the camera. */
+export interface ViewPreset {
+  label: string
+  title: string
+  view: CameraView
 }
 
 export function PointCloud3DView(props: PointCloud3DViewProps) {
@@ -60,6 +78,12 @@ export function PointCloud3DView(props: PointCloud3DViewProps) {
 
 type Status = "loading" | "ready" | "error"
 
+/** The automatic view without `home`: as the scene's default (kept here so the scene loads lazily). */
+const DEFAULT_HOME_VIEW: CameraView = {
+  direction: [-0.55, 0.45, -0.7],
+  up: [0, 1, 0],
+}
+
 function Cloud({
   data,
   axes = null,
@@ -69,6 +93,11 @@ function Cloud({
   onHover,
   onPointClick,
   renderTooltip,
+  filter = null,
+  plane = null,
+  home,
+  presets = [],
+  onCameraChange,
   label,
   className,
 }: PointCloud3DViewProps) {
@@ -145,6 +174,10 @@ function Cloud({
       selected,
       markerSize,
       axes,
+      filter,
+      plane,
+      home: home ?? DEFAULT_HOME_VIEW,
+      onCameraChange,
       onHoverChange: (i) => {
         setHovered(i)
         onHover?.(i)
@@ -160,6 +193,10 @@ function Cloud({
     selected,
     markerSize,
     axes,
+    filter,
+    plane,
+    home,
+    onCameraChange,
     onHover,
     onPointClick,
   ])
@@ -224,7 +261,11 @@ function Cloud({
           No points to show
         </p>
       )}
-      <div className="absolute top-1 right-1 flex items-center gap-1 rounded-md bg-background/80 p-0.5">
+      <div
+        role="group"
+        aria-label="Views"
+        className="absolute top-1 right-1 flex items-center gap-0.5 rounded-md border bg-background/85 p-0.5"
+      >
         <Button
           size="icon-xs"
           variant="ghost"
@@ -235,8 +276,22 @@ function Cloud({
             sceneRef.current?.resetCamera()
           }}
         >
-          <Maximize2Icon />
+          <RotateCcwIcon />
         </Button>
+        {presets.map((preset) => (
+          <Button
+            key={preset.label}
+            size="xs"
+            variant="ghost"
+            title={preset.title}
+            disabled={status !== "ready"}
+            onClick={() => {
+              sceneRef.current?.setView(preset.view)
+            }}
+          >
+            {preset.label}
+          </Button>
+        ))}
       </div>
       {/* The hover ring and the tooltip, positioned by the scene; React renders only the content. */}
       <div

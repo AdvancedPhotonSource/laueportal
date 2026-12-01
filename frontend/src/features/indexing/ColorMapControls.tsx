@@ -1,29 +1,16 @@
 import type { ReactNode } from "react"
 
-import {
-  MapColor,
-  OrientationSymmetry,
-  type AxisChoice,
-  type ColorModeChoice,
-} from "@/api"
-import { Button } from "@/components/ui/button"
+import { MapColor, OrientationSymmetry, type ColorModeChoice } from "@/api"
 import { Checkbox } from "@/components/ui/checkbox"
-import {
-  COLORMAP_LABELS,
-  MAP_PALETTES,
-  NON_INDEXED_COLORS,
-  type NonIndexedColor,
-} from "@/viz"
-import { formatHkl, type IndexingView, type ViewMode } from "./viewer-search"
+import { COLORMAP_LABELS, MAP_PALETTES } from "@/viz"
+import { formatHkl, type IndexingView } from "./viewer-search"
 import { MatrixField, NumberField } from "./NumberField"
 import { Choice, Control, Section, type Option } from "./controls"
 import { centerText, patternText } from "./pole-figure"
 import { poleReferenceOf, rodriguesStepOf } from "./color-map"
 import {
-  isMarkerSize,
   isScalarMode,
   isStep,
-  MARKER_SIZE_RANGE,
   SURFACE_LABELS,
   SURFACES,
   type RodriguesReference,
@@ -57,29 +44,19 @@ const REFERENCE_LABELS: Record<RodriguesReference, string> = {
   custom: "Custom G_ref",
 }
 
-const NON_INDEXED_LABELS: Record<NonIndexedColor, string> = {
-  gray: "Gray",
-  red: "Red",
-  blue: "Blue",
-  green: "Green",
-  transparent: "Transparent",
-}
-
 const XYZ = ["x", "y", "z"] as const
 
 /**
- * The Color Map tab's controls: the colour mode and its settings, the legend slot (`legend`), the
- * surface, the 2D/3D switch and the axes, the marker size and the colour of non-indexed points. The
- * colour mode and 2D/3D are the URL's (`view`, `onViewChange`); the rest is the store's map slice.
- * Numbers apply on Enter or on leaving the field.
+ * The Color Map tab's colour controls (its left column): the colour mode and its settings, the
+ * legend slot (`legend`) and the IPF surface. The colour mode is the URL's (`view`,
+ * `onViewChange`); the rest is the store's map slice. Numbers apply on Enter or on leaving the
+ * field. 2D/3D, the axes, the marker and the non-indexed colour are the top strip's (MapToolbar).
  */
 export function ColorMapControls({
   indexingId,
   view,
   onViewChange,
   colorModes,
-  axisChoices,
-  axes,
   legend,
 }: {
   indexingId: number
@@ -87,9 +64,6 @@ export function ColorMapControls({
   onViewChange: (change: Partial<IndexingView>) => void
   /** The summary's colour modes (each with whether it is available and why not). */
   colorModes: readonly ColorModeChoice[] | undefined
-  axisChoices: readonly AxisChoice[]
-  /** The axes plotted (resolved for the results). */
-  axes: readonly string[] | null
   /** The legend of the plot shown (key image, or palette and reverse for a scalar mode). */
   legend: ReactNode
 }) {
@@ -117,22 +91,6 @@ export function ColorMapControls({
       }
     }
   )
-  const axisOptions = axisChoices.map((axis) => ({
-    value: axis.value,
-    label: axis.label,
-  }))
-
-  const setAxis = (index: number, value: string) => {
-    if (!axes) return
-    const next = [...axes]
-    // Choosing an axis already plotted swaps the two.
-    const other = next.indexOf(value)
-    if (other >= 0) next[other] = next[index] as string
-    next[index] = value
-    if (view.mode === "3d") setMap({ axes3d: next as [string, string, string] })
-    else setMap({ axes2d: next as [string, string] })
-  }
-
   return (
     <div className="flex flex-col gap-4">
       <Section title="Color">
@@ -253,66 +211,6 @@ export function ColorMapControls({
           )}
         </Section>
       )}
-
-      <Section title="View">
-        <Control label="View">
-          <div role="group" aria-label="2D or 3D" className="flex gap-1">
-            {(["2d", "3d"] as const satisfies readonly ViewMode[]).map(
-              (mode) => (
-                <Button
-                  key={mode}
-                  size="sm"
-                  variant={view.mode === mode ? "default" : "outline"}
-                  aria-pressed={view.mode === mode}
-                  onClick={() => {
-                    onViewChange({ mode })
-                  }}
-                >
-                  {mode.toUpperCase()}
-                </Button>
-              )
-            )}
-          </div>
-        </Control>
-        {axes &&
-          axes.map((axis, index) => (
-            <Choice
-              key={`${view.mode}-${String(index)}`}
-              label={`${(XYZ[index] ?? "").toUpperCase()} axis`}
-              value={axis}
-              options={axisOptions}
-              onChange={(next) => {
-                setAxis(index, next)
-              }}
-            />
-          ))}
-      </Section>
-
-      <Section title="Display">
-        <Control label="Marker">
-          <NumberField
-            aria-label="Marker size"
-            inputMode="numeric"
-            value={map.markerSize}
-            isValid={isMarkerSize}
-            title={`${String(MARKER_SIZE_RANGE[0])} to ${String(MARKER_SIZE_RANGE[1])} px`}
-            onCommit={(value) => {
-              setMap({ markerSize: value })
-            }}
-          />
-        </Control>
-        <Choice
-          label="Non-indexed"
-          value={map.nonIndexed}
-          options={NON_INDEXED_COLORS.map((value) => ({
-            value,
-            label: NON_INDEXED_LABELS[value],
-          }))}
-          onChange={(next) => {
-            setMap({ nonIndexed: next })
-          }}
-        />
-      </Section>
     </div>
   )
 }

@@ -33,6 +33,9 @@ export interface ControllerOptions {
   bounds: View | null
   padding: number
   selected: Uint8Array | null
+  /** The points a filter left out (1), drawn faint under the others; null: none. */
+  dimmed: Uint8Array | null
+  guides: Decorations["guides"]
   step: ArrayLike<number> | null
   patternIndex: ArrayLike<number> | null
   markerSize: number
@@ -194,6 +197,7 @@ export class ScatterController {
         prev.y !== next.y ||
         prev.colors !== next.colors ||
         prev.selected !== next.selected ||
+        prev.dimmed !== next.dimmed ||
         prev.markerSize !== next.markerSize ||
         prev.markerShape !== next.markerShape
     )
@@ -294,6 +298,7 @@ export class ScatterController {
       size: o.markerSize,
       shape: o.markerShape,
       selected: o.selected,
+      dimmed: o.dimmed,
     }
   }
 
@@ -315,6 +320,7 @@ export class ScatterController {
       {
         axes: o.axes,
         pole: o.pole,
+        guides: o.guides,
         hover: this.hover,
         lasso: drag?.tool === "lasso" ? p : null,
         box:

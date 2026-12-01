@@ -184,6 +184,10 @@ export interface StampOptions {
   shape: MarkerShape
   /** With a selection (1 = selected), the others are dimmed and the selected ringed. */
   selected?: Uint8Array | null
+  /** The points a filter left out (1), drawn first and faint, under every other point. */
+  dimmed?: Uint8Array | null
+  /** Their alpha (opacity 0.15). */
+  filteredAlpha?: number
   /** The dimmed points' alpha (opacity 0.2). */
   dimAlpha?: number
   /** The ring's packed colour, outer size and line width (buffer pixels). */
@@ -208,7 +212,9 @@ export function drawPoints(
   const { width: w, height: h } = size
   const {
     selected = null,
+    dimmed = null,
     dimAlpha = 51,
+    filteredAlpha = 38,
     ringColor = 0xff000000,
     ringWidth = 2,
   } = options
@@ -220,14 +226,16 @@ export function drawPoints(
   const margin =
     Math.ceil(Math.max(options.size, selected ? ringSize : 0) / 2) + 1
   buf.fill(0)
-  for (let pass = 0; pass < (selected ? 3 : 1); pass++) {
-    // Pass 0: the unselected points (dimmed under a selection); 1: the selected points' rings;
-    // 2: the selected points, on top, so a dense selection keeps its colours inside its outline.
+  for (let pass = dimmed ? -1 : 0; pass < (selected ? 3 : 1); pass++) {
+    // Pass -1: the points a filter left out, faint, under the rest; 0: the unselected points
+    // (dimmed under a selection); 1: the selected points' rings; 2: the selected points, on top, so
+    // a dense selection keeps its colours inside its outline.
     const ring = pass === 1 ? ringSpans(ringSize, ringWidth) : spans
     for (let i = 0; i < colors.length; i++) {
       const color = colors[i] as number
       if (color === 0) continue
-      if (selected && (selected[i] === 1) !== pass > 0) continue
+      if (dimmed && (dimmed[i] === 1) !== (pass === -1)) continue
+      if (pass >= 0 && selected && (selected[i] === 1) !== pass > 0) continue
       const fx = ((x[i] as number) - x0) * sx
       const fy = (y1 - (y[i] as number)) * sy
       if (!(
@@ -238,11 +246,13 @@ export function drawPoints(
       ))
         continue
       const paint =
-        pass === 1
-          ? ringColor
-          : pass === 0 && selected
-            ? withAlpha(color, dimAlpha)
-            : color
+        pass === -1
+          ? withAlpha(color, filteredAlpha)
+          : pass === 1
+            ? ringColor
+            : pass === 0 && selected
+              ? withAlpha(color, dimAlpha)
+              : color
       stampSpans(buf, w, h, ring, Math.floor(fx), Math.floor(fy), paint)
     }
   }

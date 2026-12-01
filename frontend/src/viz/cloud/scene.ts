@@ -23,16 +23,21 @@ import vtkRenderWindowInteractor from "@kitware/vtk.js/Rendering/Core/RenderWind
 import vtkOpenGLRenderWindow from "@kitware/vtk.js/Rendering/OpenGL/RenderWindow"
 
 import { frameThrottle } from "../frame-throttle"
+import type { PointFilter } from "../point-filter"
 import { placeTooltip } from "../scatter/controller"
 import { resolveColor } from "../scatter/renderer"
 import { pickPoint, projectPoints, type ScreenPoints } from "./pick"
 import {
   boundsOf,
   drawnPoints,
+  fadedRgb,
+  FILTERED_ALPHA,
   type Bounds,
   interleave,
+  planeCut,
   pointRgb,
   ringedPoints,
+  splitDrawn,
   vertexCells,
 } from "./points"
 import type { PointCloudAxes } from "./types"
@@ -48,8 +53,29 @@ export interface SceneOptions {
   /** Marker size in CSS pixels. */
   markerSize: number
   axes: PointCloudAxes | null
+  /** The points a filter keeps; the others are drawn faint under every kept point, or hidden. */
+  filter: PointFilter | null
+  /** A plane n·p = offset, drawn translucent across the cloud. */
+  plane: CloudPlane | null
+  /** The automatic view's direction (from the centre toward the camera) and up. */
+  home: CameraView
   onHoverChange: (index: number | null) => void
   onPointClick?: ((index: number) => void) | undefined
+  /** The camera moved: its direction from the focal point toward the camera, and its up. */
+  onCameraChange?: ((view: CameraView) => void) | undefined
+}
+
+export type Vec3 = readonly [number, number, number]
+
+/** A camera direction (from the focal point toward the camera) and its up vector. */
+export interface CameraView {
+  direction: Vec3
+  up: Vec3
+}
+
+export interface CloudPlane {
+  normal: Vec3
+  offset: number
 }
 
 /** Elements the scene positions directly (no React render per pointer move). */
@@ -60,6 +86,12 @@ export interface SceneElements {
 }
 
 type Rgb = readonly [number, number, number]
+
+/** The default automatic view: the second axis up, the third toward the right and away. */
+export const DEFAULT_HOME: CameraView = {
+  direction: [-0.55, 0.45, -0.7],
+  up: [0, 1, 0],
+}
 
 /** A press that moves less than this (CSS px) is a click, not a rotation (as in the 2D views). */
 const CLICK_SLOP_PX = 4
@@ -90,6 +122,24 @@ export class CloudScene {
   })
   private readonly pointMapper = vtkMapper.newInstance()
   private readonly pointActor = vtkActor.newInstance()
+  /** The points a filter leaves out, faint, in the base layer: every kept point is drawn over them. */
+  private readonly leftPoints = vtkPolyData.newInstance()
+  private readonly leftColors = vtkDataArray.newInstance({
+    name: "rgb",
+    numberOfComponents: 3,
+    values: new Uint8Array(0),
+  })
+  private readonly leftMapper = vtkMapper.newInstance()
+  private readonly leftActor = vtkActor.newInstance()
+  /** The kept points, in a layer of their own over the base one. */
+  private readonly keptLayer = vtkRenderer.newInstance()
+  /** The clip plane: a translucent square and its outline, in the base layer. */
+  private readonly planeFill = vtkPolyData.newInstance()
+  private readonly planeLine = vtkPolyData.newInstance()
+  private readonly planeFillMapper = vtkMapper.newInstance()
+  private readonly planeLineMapper = vtkMapper.newInstance()
+  private readonly planeFillActor = vtkActor.newInstance()
+  private readonly planeLineActor = vtkActor.newInstance()
   /**
    * The selection, drawn over the cloud in three more layers, each over the last whatever the
    * depth (as the 2D views draw the selected points over the dimmed ones): the rings (foreground
@@ -109,6 +159,10 @@ export class CloudScene {
   private options: SceneOptions | null = null
   private xyz: Float32Array = new Float32Array(0)
   private drawn: Int32Array = new Int32Array(0)
+  /** The points that can be hovered and clicked: the drawn ones a filter keeps. */
+  private pickable: Int32Array = new Int32Array(0)
+  private kept: Int32Array = new Int32Array(0)
+  private left: Int32Array = new Int32Array(0)
   private bounds: Bounds | null = null
   private background: Rgb = [255, 255, 255]
   private dpr = 1
@@ -133,7 +187,7 @@ export class CloudScene {
     // VTK.js throws when it gets no WebGL context (e.g. after a GPU crash, though the probe passed):
     // delete what was built, or the interactor's document listener keeps it all alive per attempt.
     try {
-      this.renderWindow.setNumberOfLayers(4)
+      this.renderWindow.setNumberOfLayers(5)
       this.renderWindow.addRenderer(this.renderer)
       this.renderWindow.addView(this.glWindow)
       this.glWindow.setContainer(container)
@@ -156,10 +210,29 @@ export class CloudScene {
       this.rings.getPointData().setScalars(this.colorArray)
       this.pointMapper.setInputData(this.points)
       this.pointActor.setMapper(this.pointMapper)
-      this.renderer.addActor(this.pointActor)
       const camera = this.renderer.getActiveCamera()
+      this.keptLayer.setLayer(1)
+      this.keptLayer.setInteractive(false)
+      this.keptLayer.setActiveCamera(camera)
+      this.keptLayer.addActor(this.pointActor)
+      this.renderWindow.addRenderer(this.keptLayer)
+      this.leftPoints.setPoints(this.points.getPoints())
+      this.leftPoints.getPointData().setScalars(this.leftColors)
+      this.leftMapper.setInputData(this.leftPoints)
+      this.leftActor.setMapper(this.leftMapper)
+      this.renderer.addActor(this.leftActor)
+      this.planeFillMapper.setInputData(this.planeFill)
+      this.planeFillActor.setMapper(this.planeFillMapper)
+      this.planeFillActor.getProperty().setOpacity(0.12)
+      this.planeLineMapper.setInputData(this.planeLine)
+      this.planeLineActor.setMapper(this.planeLineMapper)
+      this.planeLineActor.getProperty().setLineWidth(1.5)
+      for (const actor of [this.planeFillActor, this.planeLineActor]) {
+        actor.setVisibility(false)
+        this.renderer.addActor(actor)
+      }
       for (const [k, layer] of [this.ring, this.gap, this.top].entries()) {
-        layer.renderer.setLayer(k + 1)
+        layer.renderer.setLayer(k + 2)
         layer.renderer.setInteractive(false)
         layer.renderer.setActiveCamera(camera)
         layer.mapper.setInputData(this.rings)
@@ -169,12 +242,19 @@ export class CloudScene {
       }
       this.ring.mapper.setScalarVisibility(false)
       this.gap.mapper.setScalarVisibility(false)
-      for (const mapper of [this.pointMapper, this.top.mapper]) {
+      for (const mapper of [
+        this.pointMapper,
+        this.top.mapper,
+        this.leftMapper,
+      ]) {
         mapper.setColorModeToDirectScalars()
         mapper.setScalarModeToUsePointData()
       }
       for (const actor of [
         this.pointActor,
+        this.leftActor,
+        this.planeFillActor,
+        this.planeLineActor,
         this.ring.actor,
         this.gap.actor,
         this.top.actor,
@@ -208,6 +288,7 @@ export class CloudScene {
       // Any camera change (rotation, zoom, reset) moves the points on screen.
       const moved = camera.onModified(() => {
         this.screen = null
+        this.reportCamera()
         if (this.pointer && !this.press)
           this.pickThrottle.schedule(this.pointer)
       })
@@ -257,13 +338,29 @@ export class CloudScene {
       this.points.getPoints().setData(this.xyz, 3)
       this.points.getPoints().modified()
     }
-    if (moved || prev.colors !== next.colors) {
+    const redrawn = moved || prev.colors !== next.colors
+    if (redrawn) this.drawn = drawnPoints(next.colors, next.x, next.y, next.z)
+    if (redrawn || prev.filter !== next.filter) {
       // The hovered point may be gone or hidden.
       this.setHover(-1)
-      this.drawn = drawnPoints(next.colors, next.x, next.y, next.z)
-      this.points.getVerts().setData(vertexCells(this.drawn))
+      const { kept, left } = splitDrawn(
+        this.drawn,
+        next.filter?.keep ?? null,
+        next.x.length
+      )
+      const hide = next.filter?.style === "hide"
+      this.kept = kept
+      this.left = hide ? new Int32Array(0) : left
+      // Only the kept points answer hover and click (as in the 2D view): the others are context.
+      this.pickable = kept
+      this.points.getVerts().setData(vertexCells(this.kept))
       this.points.modified()
+      this.leftPoints.getVerts().setData(vertexCells(this.left))
+      this.leftPoints.modified()
       this.screen = null
+    }
+    if (redrawn) {
+      // The bounds are every drawn point's, whatever the filter: filtering never moves the camera.
       const bounds = boundsOf(this.xyz, this.drawn)
       if (!sameBounds(bounds, this.bounds)) {
         this.bounds = bounds
@@ -272,8 +369,13 @@ export class CloudScene {
         if (this.fitted) refit = true
       }
     }
-    if (moved || prev.colors !== next.colors || prev.selected !== next.selected)
+    if (
+      redrawn ||
+      prev.selected !== next.selected ||
+      prev.filter !== next.filter
+    )
       this.applyColors()
+    if (redrawn || prev.plane !== next.plane) this.applyPlane()
     if (!prev || prev.markerSize !== next.markerSize) this.applySizes()
     if (newAxes) {
       if (next.axes) {
@@ -285,15 +387,21 @@ export class CloudScene {
     this.requestRender()
   }
 
-  /** The automatic view: the whole cloud from the (1, 1, 1) direction, z up. */
+  /** The automatic view: the whole cloud from the `home` direction, with its up. */
   resetCamera(): void {
+    this.setView(this.options?.home ?? DEFAULT_HOME)
+    this.fitted = true
+  }
+
+  /** The whole cloud seen from `view.direction`, with `view.up` up (a view preset). */
+  setView(view: CameraView): void {
     const camera = this.renderer.getActiveCamera()
     camera.setFocalPoint(0, 0, 0)
-    camera.setPosition(1, 1, 1)
-    camera.setViewUp(0, 0, 1)
+    camera.setPosition(...view.direction)
+    camera.setViewUp(...view.up)
     if (this.bounds) this.renderer.resetCamera(this.bounds)
     else this.renderer.resetCamera()
-    this.fitted = true
+    this.fitted = false
     this.requestRender()
   }
 
@@ -311,6 +419,21 @@ export class CloudScene {
       layer.mapper.delete()
       layer.renderer.delete()
     }
+    for (const actor of [
+      this.leftActor,
+      this.planeFillActor,
+      this.planeLineActor,
+    ])
+      actor.delete()
+    for (const mapper of [
+      this.leftMapper,
+      this.planeFillMapper,
+      this.planeLineMapper,
+    ])
+      mapper.delete()
+    for (const data of [this.leftPoints, this.planeFill, this.planeLine])
+      data.delete()
+    this.keptLayer.delete()
     this.pointActor.delete()
     this.axesActor.delete()
     this.pointMapper.delete()
@@ -385,12 +508,12 @@ export class CloudScene {
 
   private pick(x: number, y: number): number {
     const o = this.options
-    if (!o || this.drawn.length === 0) return -1
+    if (!o || this.pickable.length === 0) return -1
     const { width, height } = this.size
     if (width === 0 || height === 0) return -1
     this.screen ??= projectPoints(
       this.xyz,
-      this.drawn,
+      this.pickable,
       this.renderer
         .getActiveCamera()
         .getCompositeProjectionMatrix(width / height, -1, 1),
@@ -460,21 +583,77 @@ export class CloudScene {
       .setColor(...unit(rgbOf(resolveColor(foreground))))
     this.gap.actor.getProperty().setColor(br / 255, bg / 255, bb / 255)
     this.axesActor.getProperty().setColor(...unit(rgbOf(resolveColor(muted))))
+    const primary = style.getPropertyValue("--primary").trim() || "#2563eb"
+    for (const actor of [this.planeFillActor, this.planeLineActor])
+      actor.getProperty().setColor(...unit(rgbOf(resolveColor(primary))))
     this.axesActor.setAxisTextStyle({ fontColor: foreground, fontFamily: font })
     this.axesActor.setTickTextStyle({ fontColor: foreground, fontFamily: font })
   }
 
-  /** Colours (dimmed under a selection) and the rings. */
+  /** Colours (dimmed under a selection, faint where a filter leaves a point out) and the rings. */
   private applyColors(): void {
     const o = this.options
     if (!o) return
-    this.colorArray.setData(pointRgb(o.colors, o.selected, this.background), 3)
+    const rgb = pointRgb(o.colors, o.selected, this.background)
+    this.colorArray.setData(rgb, 3)
     this.colorArray.modified()
+    this.leftColors.setData(
+      this.left.length ? fadedRgb(rgb, this.background, FILTERED_ALPHA) : rgb,
+      3
+    )
+    this.leftColors.modified()
+    this.leftPoints.modified()
     this.rings
       .getVerts()
-      .setData(vertexCells(ringedPoints(this.drawn, o.selected)))
+      .setData(vertexCells(ringedPoints(this.pickable, o.selected)))
     this.rings.modified()
     this.points.modified()
+  }
+
+  /** The clip plane across the cloud's bounds, or none. */
+  private applyPlane(): void {
+    const plane = this.options?.plane ?? null
+    const visible = plane !== null && this.bounds !== null
+    this.planeFillActor.setVisibility(visible)
+    this.planeLineActor.setVisibility(visible)
+    if (!visible) return
+    // The plane where it cuts the box (nothing when it misses it).
+    const corners = planeCut(plane.normal, plane.offset, this.bounds as Bounds)
+    if (corners.length < 3) {
+      this.planeFillActor.setVisibility(false)
+      this.planeLineActor.setVisibility(false)
+      return
+    }
+    const ids = corners.map((_, k) => k)
+    const xyz = Float32Array.from(corners.flat())
+    this.planeFill.getPoints().setData(xyz, 3)
+    this.planeFill.getPolys().setData(Uint32Array.from([ids.length, ...ids]))
+    this.planeFill.modified()
+    this.planeLine.getPoints().setData(Float32Array.from(xyz), 3)
+    this.planeLine
+      .getLines()
+      .setData(Uint32Array.from([ids.length + 1, ...ids, 0]))
+    this.planeLine.modified()
+  }
+
+  /** Tell the caller where the camera looks from (each change; the caller keeps the latest). */
+  private reportCamera(): void {
+    const report = this.options?.onCameraChange
+    if (!report) return
+    const camera = this.renderer.getActiveCamera()
+    const p = camera.getPosition()
+    const f = camera.getFocalPoint()
+    const d = [p[0] - f[0], p[1] - f[1], p[2] - f[2]]
+    const len = Math.hypot(d[0] as number, d[1] as number, d[2] as number) || 1
+    const up = camera.getViewUp()
+    report({
+      direction: [
+        (d[0] as number) / len,
+        (d[1] as number) / len,
+        (d[2] as number) / len,
+      ],
+      up: [up[0], up[1], up[2]],
+    })
   }
 
   /** Marker, ring and label sizes in device pixels. */
@@ -482,6 +661,7 @@ export class CloudScene {
     const size = this.options?.markerSize ?? 8
     const dpr = this.dpr
     this.pointActor.getProperty().setPointSize(size * dpr)
+    this.leftActor.getProperty().setPointSize(size * dpr)
     this.ring.actor.getProperty().setPointSize((size + 8) * dpr)
     this.gap.actor.getProperty().setPointSize((size + 4) * dpr)
     this.top.actor.getProperty().setPointSize(size * dpr)

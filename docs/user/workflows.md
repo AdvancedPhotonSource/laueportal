@@ -123,20 +123,37 @@ been checked against Igor's own test data and its error function, but not yet ag
 **Indexing results:** open an I… link (Indexations, a scan's page, or the job page).
 
 - **Parameters:** the run's values, in the create form's sections and order.
-- **Color Map:** the map in 8 colour modes, in 2D or 3D. By default the 2D view plots X motor against H, and the 3D view
-  X lab, Y lab and Z lab, or X motor, Y motor and Z motor when the results have no depths (so no Z lab); choose other
-  axes in the sidebar. Hover over a point for its values; click it for its details. Adjust the colours on the colorbar:
-  drag its handles, double-click a value to type it.
-- **Crystal orientation** (beside the Color Map): the clicked point's unit cell in beamline coordinates (X, Y up, Z
+- **Color Map:** the map in 8 colour modes, in 2D or 3D. The strip above it switches 2D and 3D and chooses the axes,
+  the marker size and the colour of non-indexed points; 2D and 3D keep their own axes. By default the 2D view plots X
+  motor against H, and the 3D view X lab, Y lab and Z lab, or X motor, Y motor and Z motor when the results have no
+  depths (so no Z lab). The colour mode, its settings and its legend are on the left, with the clicked point's
+  details below them. Hover over a point for its values; click it for its details. Adjust the colours on the
+  colorbar: drag its handles, double-click a value to type it. In 3D the second axis is up (with the lab axes, Y up
+  and the beam to the right); the buttons in the plot's corner reset the view or look along each axis, and
+  **⊥ surface** along the sample-surface normal F (F = (−Y + Z)/√2, as lauelab defines it) when Y and Z are plotted.
+- **Clip & Filter** (the panel beside the Color Map): a **Clip** keeps the records within half its thickness of a
+  plane (Slab) or on the side its normal points to (Half-space), or the others with **Invert**. Its normal is a
+  plotted axis, or H or F where the plotted axes make them; set its position with the slider or type it in µm. A
+  **Filter step** keeps the records whose field (goodness, RMS error, indexed peaks, patterns, peaks, or any axis) is at
+  least, at most or within the values typed; once a value is typed, a record without that field's value (a frame
+  without a pattern has no goodness) is left out, and a step with no value keeps every record. Each step shows how many records remain after it and the steps above; the clip applies after the steps.
+  The bar under the plot shows the records left out (**Show**), faint under the kept ones (**Dim**) or not at all
+  (**Hide**), and how many are kept; with Dim or Hide only the kept records answer hover, click and a box or lasso.
+  **Use as selection** makes the kept records' patterns the selection, as a box selection does, so the Pole Figure
+  and its statistics show them; in 3D, **Clear selection** beside it clears it. The steps and the clip apply in 2D and 3D alike, are kept
+  with your settings and go into **Copy link to this view**.
+- **Crystal** (the other tab of that panel): the clicked point's unit cell in beamline coordinates (X, Y up, Z
   along the beam), drawn from its pattern's reciprocal lattice (a\*, b\*, c\*). Orientation indexing keeps the
-  crystal's nominal cell, so the box is that cell, oriented as indexed; the card shows a **Nominal** row beside a, b,
-  c and α, β, γ only when the results hold a refined lattice that differs from it. Drag to turn the view;
-  double-click to reset it. The view stays when you click another point, so you can compare orientations. **Beam**
-  draws the beam's direction (+Z) from the shared origin of a, b, c. **Rotation** is the rotation from the crystal's
-  reference cell (c along Z, b in the YZ plane) about a lab axis; for a cubic or hexagonal crystal it is the smallest
-  of its equivalent rotations, as in the Pole Figure's misorientation, and a, b, c are labelled to match. **Beam ∥**
-  and **Up ∥** are the crystal directions along the beam and up. A step with several patterns offers each one.
-  Collapse the card to a strip with the arrow; the portal keeps your choice.
+  crystal's nominal cell, so the box is that cell, oriented as indexed; the tab shows a **Nominal** row beside a, b,
+  c and α, β, γ only when the results hold a refined lattice that differs from it. Drag to turn the view about the
+  shared origin of a, b, c, which stays in the middle; double-click to reset it. The view stays when you click
+  another point, so you can compare orientations. **Beam** draws the beam's direction (+Z) through that origin.
+  **Follow map** turns the cell with the 3D map's camera (only with X lab, Y lab and Z lab plotted, in that order).
+  **Rotation** is the rotation from the crystal's reference cell (c along Z, b in the YZ plane) about a lab axis; for
+  a cubic or hexagonal crystal it is the smallest of its equivalent rotations, as in the Pole Figure's
+  misorientation, and a, b, c are labelled to match. **Beam ∥** and **Up ∥** are the crystal directions along the
+  beam and up. A step with several patterns offers each one. A click on a point keeps whichever tab is open. Collapse
+  the panel to a strip with the arrow; the portal keeps your choice.
 - **Pole Figure:** set the HKL and click **Update**. Click a pole to centre the colours on it; draw a lasso or box
   to see the misorientation statistics, highlighted on the map.
 - **Detector View:** a step's detector image with its overlays (detected, indexed, simulated peaks, hkl labels).

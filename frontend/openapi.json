@@ -12150,6 +12150,80 @@
         ]
       }
     },
+    "/api/v1/indexing-runs/{indexing_id}/map/fields": {
+      "get": {
+        "description": "The values the Color Map's filter steps read, one record per record of the map of the same scope, in its\norder: `step` and `pattern_index` (int32, the records' keys), then float64 columns `goodness`, `rms_error`,\n`n_indexed`, `n_patterns`, `n_peaks` and one per available map axis (`X`, `H`, `depth`, `Xlab`, ...). NaN marks a\nmissing value (a pattern value of a frame-only record, or an axis lauelab cannot place for a frame of the scope).\nThe schema metadata's `product` is JSON: `fields`, a list of `{value, label}` in column order. Revalidated by its\n`ETag`; 422 `urn:laueportal:problem:product-failed` when lauelab cannot make it; 409 while the artifact is\n`ambiguous` or cannot be read; 404 when it has no results, or for an unknown run; 503 when its run directory does\nnot answer.",
+        "operationId": "getIndexingMapFields",
+        "parameters": [
+          {
+            "description": "The indexing run's ID (`I<id>`).",
+            "in": "path",
+            "name": "indexing_id",
+            "required": true,
+            "schema": {
+              "description": "The indexing run's ID (`I<id>`).",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Indexing Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only pattern rank 0 of each frame (the primary pattern); false: every pattern.",
+            "in": "query",
+            "name": "pattern0_only",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "Only pattern rank 0 of each frame (the primary pattern); false: every pattern.",
+              "title": "Pattern0 Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The fewest detected peaks a step needs to be kept (default 4); 0 keeps every step. The scope bar's 'Skip steps with peaks ≤ N' sends N + 1, and 0 for N = 0.",
+            "in": "query",
+            "name": "min_peaks",
+            "required": false,
+            "schema": {
+              "default": 4,
+              "description": "The fewest detected peaks a step needs to be kept (default 4); 0 keeps every step. The scope bar's 'Skip steps with peaks ≤ N' sends N + 1, and 0 for N = 0.",
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Min Peaks",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.apache.arrow.stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The map's records' values (Arrow, one record batch)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Get the values an indexing run's colour map filters by",
+        "tags": [
+          "indexing"
+        ]
+      }
+    },
     "/api/v1/indexing-runs/{indexing_id}/patterns": {
       "get": {
         "description": "The patterns within the scope (lauelab's `pattern_table`), on the grid\nquery protocol as `…/peaks`: every field sorts and filters (`frame_id`, `astar`, `bstar`, `cstar`, `structure`\nand `input_image` as text; the others as numbers); default order `id` (the results'). Revalidated by its `ETag`.\nOtherwise the map's errors.",

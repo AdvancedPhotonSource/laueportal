@@ -332,7 +332,9 @@ with the script; its focus ring made the opaque one).
   bundle). Without WebGL 2 it shows the "3D needs WebGL" message instead. The page's `renderTooltip(index)` gives
   the hovered point's details and the view adds its x, y, z. Hover picks on the CPU, once per frame
   (`src/viz/cloud/pick.ts`, on VTK.js's camera matrix: `pick.test.ts` pins its convention); the selection dims the
-  others and draws the selected points over the cloud with rings. New coordinates refit the camera only while the
+  others and draws the selected points over the cloud with rings. Its corner holds Reset and the page's `presets`
+  (a direction and an up each); `home` is the automatic view; `onCameraChange` reports each camera change. New
+  coordinates refit the camera only while the
   user has not moved it (a drag past the click slop or a zoom does; a click on a point does not); other `axes`
   names always refit it, so the page needs no new `key` for them. Unmounting releases the WebGL context. Its logic
   is in pure functions (`src/viz/cloud/{pick,points,webgl}.ts`, `src/viz/frame-throttle.ts`);
@@ -343,8 +345,17 @@ with the script; its focus ring made the opaque one).
   `onCameraChange`). The bases, the rotation from a reference cell (in the nearest of the crystal's
   `equivalent_settings`, from the point's details: `nearestSetting`),
   the camera and the cell's faces and edges are pure functions (`src/viz/cell/geometry.ts`). The Color Map tab's
-  `UnitCellCard` reads the clicked point's details (`src/features/indexing/unit-cell.ts`) and keeps the camera, so it
-  stays across points; its collapsed state and beam switch are the map slice's `cellCollapsed` and `cellBeam`;
+  `CrystalPanel` (the Crystal tab of `MapSidePanel`) reads the clicked point's details
+  (`src/features/indexing/unit-cell.ts`); the panel keeps the camera, so it stays across points and tabs. The panel's
+  tab, its collapsed state, the beam switch and "Follow map" are the map slice's `panel`, `cellCollapsed`, `cellBeam`
+  and `cellFollow`. The view turns about the a, b, c origin; with `locked` it follows a camera the caller gives (the
+  3D map's, through a `CameraFeed`: `createCameraFeed`, `useCameraFeed`, so a turn re-renders only the follower);
+- the Color Map's filter steps and clip (`src/features/indexing/map-filter.ts`, pure functions) run in the browser on
+  the map product and the map fields product (`useMapFields`, `GET …/map/fields`: the same records in the same order,
+  checked with `fieldsMatch`; fetched only while a step exists or the Clip & Filter tab is open). They give each
+  record a keep flag; both views take it as `filter` (`PointFilter`: "dim" draws the others faint under the kept
+  ones, in a lower layer in 3D, so they never hide them; "hide" drops them, and the 3D camera's bounds stay every
+  drawn point's), the 3D view the clip's `plane` and the 2D view its `guides`;
 - no Plotly.
 
 ## UI

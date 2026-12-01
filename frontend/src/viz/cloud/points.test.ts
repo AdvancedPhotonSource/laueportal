@@ -6,9 +6,11 @@ import {
   boundsOf,
   drawnPoints,
   interleave,
+  planeCut,
   pointRgb,
   ringedPoints,
   vertexCells,
+  type Bounds,
 } from "./points"
 
 describe("drawnPoints", () => {
@@ -70,5 +72,26 @@ describe("the linked selection in 3D", () => {
     ])
     // Point 3 (a frame-only record) is selected but not drawn here.
     expect(Array.from(ringedPoints(Int32Array.of(0, 1, 2), mask))).toEqual([1])
+  })
+})
+
+describe("planeCut", () => {
+  const box: Bounds = [0, 2, 0, 2, 0, 2]
+
+  it("cuts the box along an axis as a square of its side", () => {
+    const cut = planeCut([0, 0, 1], 1, box)
+    expect(cut).toHaveLength(4)
+    for (const p of cut) expect(p[2]).toBeCloseTo(1)
+  })
+
+  it("cuts it obliquely within the box, and misses it beyond", () => {
+    const cut = planeCut([0, -Math.SQRT1_2, Math.SQRT1_2], 0, box)
+    expect(cut.length).toBeGreaterThanOrEqual(4)
+    for (const p of cut)
+      for (const v of p) {
+        expect(v).toBeGreaterThanOrEqual(-1e-9)
+        expect(v).toBeLessThanOrEqual(2 + 1e-9)
+      }
+    expect(planeCut([0, 0, 1], 5, box)).toEqual([])
   })
 })

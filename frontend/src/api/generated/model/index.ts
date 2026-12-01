@@ -78,6 +78,7 @@ export * from './geometrySource';
 export * from './getCalibrationFrameParams';
 export * from './getIndexingDetectorOverlaysParams';
 export * from './getIndexingLegendParams';
+export * from './getIndexingMapFieldsParams';
 export * from './getIndexingMapParams';
 export * from './getIndexingPointParams';
 export * from './getIndexingPoleFigureParams';

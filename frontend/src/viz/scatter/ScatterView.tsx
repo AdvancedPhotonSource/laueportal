@@ -17,7 +17,9 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { selectionMask, type LinkedSelection } from "../linked-selection"
+import { applyPointFilter, type PointFilter } from "../point-filter"
 import { ScatterController } from "./controller"
+import type { GuideLine } from "./renderer"
 import { buildGridIndex } from "./spatial-index"
 import {
   colorParts,
@@ -60,6 +62,10 @@ export interface ScatterViewProps extends CommonProps {
   axes?: { x: string; y: string } | null
   /** One data unit spans the same pixels on both axes (spatial axes). */
   equalAspect?: boolean
+  /** The points a filter keeps; the others are drawn faint under them, or hidden. */
+  filter?: PointFilter | null
+  /** Lines across the plot, in data coordinates. */
+  guides?: readonly GuideLine[] | null
 }
 
 export interface PoleFigureViewProps extends CommonProps {
@@ -78,6 +84,8 @@ interface ScatterProps extends CommonProps {
   onCenterClick?: PoleFigureViewProps["onCenterClick"]
   axes: ScatterViewProps["axes"]
   equalAspect: boolean
+  filter?: ScatterViewProps["filter"]
+  guides?: ScatterViewProps["guides"]
   pole: {
     center: readonly [number, number] | null
     colorRadius: number | null
@@ -158,6 +166,8 @@ function Scatter({
   equalAspect,
   pole,
   fixedBounds,
+  filter = null,
+  guides = null,
 }: ScatterProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -179,6 +189,10 @@ function Scatter({
         nonIndexedColor
       ),
     [c0, c1, c2, count, indexed, nonIndexedColor]
+  )
+  const filtered = useMemo(
+    () => applyPointFilter(packed, filter),
+    [packed, filter]
   )
   // From the coordinates only: a recolour or hiding points keeps the index and the zoom.
   const index = useMemo(() => buildGridIndex(x, y), [x, y])
@@ -214,7 +228,9 @@ function Scatter({
     controllerRef.current?.update({
       x,
       y,
-      colors: packed,
+      colors: filtered.colors,
+      dimmed: filtered.dimmed,
+      guides,
       index,
       bounds,
       padding: fixedBounds ? 0 : 0.05,
@@ -238,7 +254,8 @@ function Scatter({
   }, [
     x,
     y,
-    packed,
+    filtered,
+    guides,
     index,
     bounds,
     fixedBounds,

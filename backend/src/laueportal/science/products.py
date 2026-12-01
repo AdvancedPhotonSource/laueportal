@@ -52,6 +52,7 @@ __all__ = [
     "ProductError",
     "SelectionTooLarge",
     "legend_png",
+    "map_fields_stream",
     "map_stream",
     "point_details",
     "pole_figure_stream",
@@ -281,6 +282,49 @@ def map_stream(dataset: VisualizationDataset, scope: DataScope, request: MapRequ
         indexed=np.asarray(data.indexed, dtype=bool),
     )
     return arrow_stream(columns, metadata)
+
+
+MAP_FIELD_SCALARS = ("goodness", "rms_error", "n_indexed", "n_patterns")
+"""The map's scalar colour modes that the fields product carries, as lauelab names them."""
+
+
+def map_fields_stream(dataset: VisualizationDataset, scope: DataScope, axes: Sequence[str]) -> bytes:
+    """The values the Color Map filters its records by, as Arrow, in the map's record order for the same scope (one
+    record per selected pattern, then one per frame left without one): ``step`` and ``pattern_index`` (int32, the
+    records' keys), then float64 columns named as the map's colour modes (``goodness``, ``rms_error``, ``n_indexed``,
+    ``n_patterns``), ``n_peaks`` (the frame's detected peaks) and one per name in ``axes`` (lauelab's axes). NaN marks a
+    missing value: a pattern value of a frame-only record, or an axis lauelab cannot place for a frame of the scope.
+    The schema metadata's ``product`` is JSON: ``fields``, a list of ``{"value", "label"}`` in column order."""
+
+    def records(axis: str, color: str) -> Any:
+        return _prepared(prepare_map, dataset, axes=(axis, axis), color=color, scope=scope)
+
+    if not axes:
+        raise ProductError("These results have no map axes")
+    # The scalars need an axis every record has; the first available one is (the map's axes are chosen from them).
+    base = axes[0]
+    first = records(base, "n_patterns")
+    steps = _steps(dataset, first.frame_ids)
+    patterns = np.asarray(first.pattern_indices, dtype=np.int32)
+    count = len(steps)
+    columns: dict[str, Any] = {"step": steps, "pattern_index": patterns}
+    fields: list[dict[str, str]] = []
+    for name in MAP_FIELD_SCALARS:
+        data = records(base, name)
+        columns[name] = np.asarray(data.colors, dtype=np.float64)
+        fields.append({"value": name, "label": data.color_label})
+    columns["n_peaks"] = np.asarray(dataset.frame_n_peaks, dtype=np.float64)[steps] if count else np.empty(0)
+    fields.append({"value": "n_peaks", "label": "Peaks"})
+    for axis in axes:
+        try:
+            data = records(axis, "n_patterns")
+            values = np.asarray(data.coordinates[:, 0], dtype=np.float64)
+        except ProductError:
+            # A frame of the scope this axis cannot place (no depth): the map cannot plot it either.
+            values = np.full(count, np.nan)
+        columns[axis] = values
+        fields.append({"value": axis, "label": AXIS_LABELS[axis]})
+    return arrow_stream(columns, {"fields": fields})
 
 
 # ---------------------------------------------------------------------------

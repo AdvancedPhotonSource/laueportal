@@ -22,7 +22,20 @@ export {
 export {
   PointCloud3DView,
   type PointCloud3DViewProps,
+  type ViewPreset,
 } from "./cloud/PointCloud3DView"
+export type { CameraView, CloudPlane } from "./cloud/scene"
+export {
+  createCameraFeed,
+  useCameraFeed,
+  type CameraFeed,
+} from "./cloud/camera-feed"
+export {
+  applyPointFilter,
+  type FilteredStyle,
+  type PointFilter,
+} from "./point-filter"
+export type { GuideLine } from "./scatter/renderer"
 export type { PointCloudAxes, PointCloudData } from "./cloud/types"
 export {
   NON_INDEXED_COLORS,
@@ -89,6 +102,7 @@ export {
 } from "./heatmap/overlays"
 export { UnitCellView, type UnitCellViewProps } from "./cell/UnitCellView"
 export {
+  cameraFromDirection,
   crystalDirection,
   DEFAULT_CAMERA,
   dualBasis,
