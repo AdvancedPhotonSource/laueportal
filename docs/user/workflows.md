@@ -181,7 +181,7 @@ you see.
 
 The indexing viewer's **Strain** tab refines the deviatoric strain of an indexing run's patterns from its `output.h5`
 (lauelab's fit, normalized to the reference volume; hydrostatic strain is not part of it). Each strain run `S<id>`
-writes a `strain.h5` in its own folder and keeps its form.
+writes `strain/S<id>/strain.h5` inside the indexing run's output directory and keeps its form there.
 
 1. **New Strain** opens the form (it is open while the run has no strain run). **Coordinates** is the frame of the
    stored tensor; every file also stores the beamline and crystal ones. **Patterns:** Best fits the first pattern of
@@ -199,8 +199,9 @@ writes a `strain.h5` in its own folder and keeps its form.
    uses each frame's stored depth) and shows its details beside the form. Nothing is stored.
 4. **Run Strain** queues the run. The worker runs one strain run at a time, beside the batch run; a live session holds
    it (**Held**). The **Strain Runs** table lists the runs, newest first: their status, settings (patterns, cutoff,
-   fit mask, coordinates), converged and total fits, median von Mises strain and job. **Stop Run** stops a queued or
-   running one; **View on Color Map** opens a finished one.
+   fit mask, coordinates), converged and total fits, median von Mises strain and job. During a run, the **Fits** column,
+   Run Monitor and job page show progress in processed patterns, then **Finishing results** during the save.
+   **Stop Run** stops a queued or running one; **View on Color Map** opens a finished one.
 
 A finished run's fits colour the **Color Map**: under **Color**, switch the source from **Indexing** to **Strain**
 (possible once a run has finished; **Indexing** returns to the mode you had, also after a visit to the Strain tab).

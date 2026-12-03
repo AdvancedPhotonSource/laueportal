@@ -13,7 +13,8 @@ import * as zod from 'zod';
  * `n_inputs`, `n_succeeded`, `n_failed`, `n_not_run`, `n_processed` (number), `author`, `phase`, `status`,
  * `target`, `execution` (by the names shown: `APS`, `ALCF`), `dm_state` (text) and
  * `start_time` (date); `status` sorts in the lifecycle order (queued, running, finished, failed, cancelled); `run`
- * filters as text on its label (`I12`, `R3`) and does not sort; `message` and a `crux` run's `observation` (the job page's, for the Status cell) neither sort nor filter.
+ * filters as text on its label (`I12`, `R3`) and does not sort; `message`, a strain run's `fit_progress`, and a
+ * `crux` run's `observation` (for the Status cell) neither sort nor filter.
  * Default sort `-job_id`.
  * @summary List jobs
  */
@@ -36,6 +37,12 @@ export const ListJobsQueryParams = zod.object({
   "changed_since": zod.union([zod.iso.datetime({"offset":true}),zod.null()]).optional().describe('Only rows changed since this server time (minus a 2 s overlap), for refreshing loaded blocks: send the previous response\'s `as_of`. It needs a UTC offset or `Z`.')
 })
 
+export const listJobsResponseRowsItemFitProgressOneCompletedMin = 0;
+
+export const listJobsResponseRowsItemFitProgressOneTotalExclusiveMin = 0;
+
+
+
 export const ListJobsResponse = zod.object({
   "as_of": zod.iso.datetime({"offset":true}).describe('The server\'s time (UTC) just before the page was read: a live list sends it back as the next `changed_since`.'),
   "rows": zod.array(zod.object({
@@ -43,6 +50,10 @@ export const ListJobsResponse = zod.object({
   "dm_state": zod.union([zod.string(),zod.null()]).describe('A remote run\'s DM state, as the submission and the remote poller last recorded it; null for a local\nrun, and for a remote one before its submission.'),
   "duration_seconds": zod.union([zod.number(),zod.null()]).describe('Seconds from the start to the finish, or to the page\'s ``as_of`` while the run has not finished, to the\nmillisecond; null until the run starts.'),
   "execution": zod.string().describe('The target by its name, the run monitor\'s Execution (``core.params.BACKEND_NAMES``): ``APS``\n(``local``, ``aps``), ``ALCF`` (``crux``), else the target. It sorts and filters as text, the name shown.'),
+  "fit_progress": zod.union([zod.object({
+  "completed": zod.int().min(listJobsResponseRowsItemFitProgressOneCompletedMin),
+  "total": zod.int().gt(listJobsResponseRowsItemFitProgressOneTotalExclusiveMin)
+}).describe('Selected diffraction patterns fitted so far, including fits that did not converge.'),zod.null()]).optional().describe('The latest recorded fit counts for a strain job, used in the Run Progress cell. Neither sorts nor filters.'),
   "held": zod.boolean().describe('A queued local batch run held by an open live session: no batch run starts while a live run is queued or\nrunning; it starts once the session has ended. It neither sorts nor filters.'),
   "job_id": zod.int(),
   "live": zod.boolean().describe('An open live run: its live queue identity while it is queued or running (``jobs.live.live_marker``, enough\nfor those rows), so its Stop seals it; false once it has ended (the list reads no run directory) and\nfor a batch run. It neither sorts nor filters.'),
@@ -50,7 +61,7 @@ export const ListJobsResponse = zod.object({
   "n_failed": zod.int(),
   "n_inputs": zod.int(),
   "n_not_run": zod.int(),
-  "n_processed": zod.int().describe('Inputs processed, with or without an error (``n_succeeded`` + ``n_failed``): the Run Progress.'),
+  "n_processed": zod.int().describe('Inputs processed, with or without an error (``n_succeeded`` + ``n_failed``).'),
   "n_succeeded": zod.int(),
   "observation": zod.union([zod.object({
   "detail": zod.union([zod.string(),zod.null()]).describe('What the phase is waiting for or doing, in the launcher\'s words (``Waiting for PBS allocation``,\n``Processing``, ``Publishing results``).'),
@@ -97,6 +108,12 @@ export const getJobPathJobIdMax = 9223372036854776000;
 export const GetJobParams = zod.object({
   "job_id": zod.int().min(getJobPathJobIdMin).max(getJobPathJobIdMax).describe('The job ID.')
 })
+
+export const getJobResponseFitProgressOneCompletedMin = 0;
+
+export const getJobResponseFitProgressOneTotalExclusiveMin = 0;
+
+
 
 export const GetJobResponse = zod.object({
   "as_of": zod.iso.datetime({"offset":true}).describe('The server\'s time (UTC) when the job was read.'),
@@ -152,6 +169,10 @@ export const GetJobResponse = zod.object({
 }).describe('The Run Configuration card: what the run\'s files say (``jobs.summary``). Each file read is in ``files`` with\nits state, so a file that is not on this host is reported, never an error.'),
   "duration_seconds": zod.union([zod.number(),zod.null()]).describe('Seconds from the start to the finish, or to ``as_of`` while the run has not finished, to the millisecond;\nnull until the run starts.'),
   "finish_time": zod.union([zod.iso.datetime({"offset":true}),zod.null()]),
+  "fit_progress": zod.union([zod.object({
+  "completed": zod.int().min(getJobResponseFitProgressOneCompletedMin),
+  "total": zod.int().gt(getJobResponseFitProgressOneTotalExclusiveMin)
+}).describe('Selected diffraction patterns fitted so far, including fits that did not converge.'),zod.null()]).optional().describe('The latest recorded fit counts for a strain job, once it has completed a batch.'),
   "held": zod.boolean().describe('A queued local batch run held by an open live session (``JobSummary.held``).'),
   "job_id": zod.int(),
   "live": zod.union([zod.object({

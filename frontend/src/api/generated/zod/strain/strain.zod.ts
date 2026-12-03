@@ -22,6 +22,12 @@ export const ListStrainRunsParams = zod.object({
   "indexing_id": zod.int().min(listStrainRunsPathIndexingIdMin).max(listStrainRunsPathIndexingIdMax).describe('The indexing run\'s ID (`I<id>`).')
 })
 
+export const listStrainRunsResponseRunsItemFitProgressOneCompletedMin = 0;
+
+export const listStrainRunsResponseRunsItemFitProgressOneTotalExclusiveMin = 0;
+
+
+
 export const ListStrainRunsResponse = zod.object({
   "runs": zod.array(zod.object({
   "artifact": zod.object({
@@ -45,6 +51,10 @@ export const ListStrainRunsResponse = zod.object({
   "reference_cell": zod.array(zod.union([zod.number(),zod.null()])).describe('a, b, c (nm), alpha, beta, gamma (degrees).')
 }).describe('A strain-results file\'s counts, settings and medians.'),zod.null()]).optional().describe('Only when ``ready``.')
 }),
+  "fit_progress": zod.union([zod.object({
+  "completed": zod.int().min(listStrainRunsResponseRunsItemFitProgressOneCompletedMin),
+  "total": zod.int().gt(listStrainRunsResponseRunsItemFitProgressOneTotalExclusiveMin)
+}).describe('Selected diffraction patterns fitted so far, including fits that did not converge.'),zod.null()]).optional().describe('Live fit counts while the run is fitting or finishing its results.'),
   "indexing_id": zod.int(),
   "job": zod.object({
   "finish_time": zod.union([zod.iso.datetime({"offset":true}),zod.null()]),
@@ -315,6 +325,12 @@ export const GetStrainRunParams = zod.object({
   "strain_id": zod.int().min(getStrainRunPathStrainIdMin).max(getStrainRunPathStrainIdMax).describe('The strain run\'s ID (`S<id>`).')
 })
 
+export const getStrainRunResponseFitProgressOneCompletedMin = 0;
+
+export const getStrainRunResponseFitProgressOneTotalExclusiveMin = 0;
+
+
+
 export const GetStrainRunResponse = zod.object({
   "artifact": zod.object({
   "detail": zod.union([zod.string(),zod.null()]).optional().describe('Why it is unreadable or not responding.'),
@@ -337,6 +353,10 @@ export const GetStrainRunResponse = zod.object({
   "reference_cell": zod.array(zod.union([zod.number(),zod.null()])).describe('a, b, c (nm), alpha, beta, gamma (degrees).')
 }).describe('A strain-results file\'s counts, settings and medians.'),zod.null()]).optional().describe('Only when ``ready``.')
 }),
+  "fit_progress": zod.union([zod.object({
+  "completed": zod.int().min(getStrainRunResponseFitProgressOneCompletedMin),
+  "total": zod.int().gt(getStrainRunResponseFitProgressOneTotalExclusiveMin)
+}).describe('Selected diffraction patterns fitted so far, including fits that did not converge.'),zod.null()]).optional().describe('Live fit counts while the run is fitting or finishing its results.'),
   "indexing_id": zod.int(),
   "job": zod.object({
   "finish_time": zod.union([zod.iso.datetime({"offset":true}),zod.null()]),

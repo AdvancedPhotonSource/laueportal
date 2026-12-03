@@ -7,10 +7,10 @@
   ``files.probe`` (opened) before lauelab reads it, so a file system that does not answer is a 503
   (``NotResponding``), never a hung request.
 - **A run** (``S<id>``) is created as the other runs are (``jobs.records``): its job and ``strain_run`` rows in one
-  transaction, then ``<runs_root>/strain/S<id>/`` with ``request.json`` and an ``inputs.jsonl`` of one input (the
-  results file), then queued on the worker (``jobs.queue.enqueue_run``), whose strain slot runs it
-  (``jobs.dispatch``). Its output is ``strain.h5`` in that folder (``strain_run.output_path``). Creation takes an
-  ``Idempotency-Key`` (``jobs.idempotency``) as the run forms' do.
+  transaction, then ``strain/S<id>/`` inside the indexing run's output directory, with ``request.json`` and an
+  ``inputs.jsonl`` of one input (the results file), then queued on the worker (``jobs.queue.enqueue_run``), whose
+  strain slot runs it (``jobs.dispatch``). Its output is ``strain.h5`` in that folder (``strain_run.output_path``).
+  Creation takes an ``Idempotency-Key`` (``jobs.idempotency``) as the run forms' do.
 - **Reads** (list, detail, map, point): the rows are read in a session closed before any file is looked at; the file
   is checked through the probe, then read with lauelab (``science.strain``) in the request's thread.
 """
@@ -37,7 +37,7 @@ from laueportal.core.text import quoted
 from laueportal.core.timeutil import utcnow
 from laueportal.files.inputs import ResolvedInput
 from laueportal.files.probe import NotResponding, bounded, open_check
-from laueportal.files.roots import PathNotAllowed, resolve_inside_roots, shown
+from laueportal.files.roots import PathNotAllowed, is_dir_here, real_path, resolve_inside_roots, shown
 from laueportal.indexing.models import IndexingRun
 from laueportal.indexing.schemas import GeometrySource, OutputPathState
 from laueportal.indexing.viewer import choose_geometry
@@ -51,7 +51,7 @@ from laueportal.jobs.queue import enqueue_run
 from laueportal.jobs.records import RunPublicationError, new_job, publish_run_inputs, publishing
 from laueportal.jobs.rundir import RESULTS_FILENAME
 from laueportal.jobs.schemas import CreatedRun, RunReference, RunStatus
-from laueportal.jobs.service import last_line
+from laueportal.jobs.service import last_line, read_strain_fit_progress
 from laueportal.jobs.state import JobStatus, RunPhase
 from laueportal.science import strain as science
 from laueportal.science.cache import FileIdentity, file_identity
@@ -75,7 +75,6 @@ logger = logging.getLogger(__name__)
 KIND = "strain"
 """The run kind (``request.json``'s ``kind``; ``strain.compute``'s registration)."""
 RUNS_FOLDER = "strain"
-"""The strain runs' folder under the runs root: ``<runs_root>/strain/S<id>``."""
 OUTPUT_FILENAME = "strain.h5"
 CREATE_ROUTE = "createStrainRun"
 """The create endpoint's operation ID (its idempotency keys' route)."""
@@ -152,6 +151,7 @@ class Checked:
     inputs: dict[str, str | None]
     """``source_h5``, ``crystal_path``, ``geometry_path`` (``strain.compute``'s ``inputs``)."""
     estimated_fits: int | None
+    output_folder: str | None
 
 
 def _probe_open(path: str) -> OSError | None:
@@ -232,6 +232,31 @@ def _resolve_source(
     return None, None
 
 
+def _output_folder(settings: Settings, parent: Parent, errors: list[ProblemItem]) -> str | None:
+    """The folder that will hold the strain runs, checked without creating it."""
+    if not parent.output_path:
+        reason = "has no output directory"
+    else:
+        try:
+            _, index = resolve_inside_roots(parent.output_path, settings, recorded=True)
+            folder = index / RUNS_FOLDER
+            if real_path(folder, requested=False) != folder:
+                reason = f"has a strain folder that points elsewhere: {shown(str(folder))}"
+            else:
+
+                def writable() -> bool:
+                    destination = folder if os.path.lexists(folder) else index
+                    return is_dir_here(destination) and os.access(destination, os.W_OK | os.X_OK)
+
+                if bounded(folder, writable):
+                    return str(folder)
+                reason = f"has no writable folder for strain results at {shown(str(folder))}"
+        except PathNotAllowed as error:
+            reason = f"has an unavailable output directory ({error.problem.detail})"
+    errors.append(ProblemItem(loc=["indexing_id"], message=f"I{parent.indexing_id} {reason}", code="strain_output"))
+    return None
+
+
 def check(settings: Settings, parent: Parent, params: StrainParamsV1, *, run: bool) -> Checked:
     """The form's files and the indexing run's results: what a run (``run``) or Refine 1 would read, and the
     patterns a run would fit."""
@@ -292,7 +317,8 @@ def check(settings: Settings, parent: Parent, params: StrainParamsV1, *, run: bo
         message = f"I{parent.indexing_id}'s results have no pattern to fit with these patterns"
         errors.append(ProblemItem(loc=["body", "patterns"], message=message, code="no_patterns"))
     inputs = {"source_h5": source, "crystal_path": crystal, "geometry_path": geometry}
-    return Checked(errors, warnings, inputs, estimated)
+    output_folder = _output_folder(settings, parent, errors) if run and source is not None else None
+    return Checked(errors, warnings, inputs, estimated, output_folder)
 
 
 def _form_errors(error: ValidationError) -> list[ProblemItem]:
@@ -348,7 +374,8 @@ def submit(
         except SQLAlchemyError:
             logger.warning("An Idempotency-Key could not be released; it stays claimed for 24 h", exc_info=True)
         raise
-    strain_id, job_id, failure = _create(engine, settings, parent, params, checked.inputs)
+    assert checked.output_folder is not None  # checked for a run
+    strain_id, job_id, failure = _create(engine, parent, params, checked.inputs, checked.output_folder)
     queue_id = None
     if failure is None:
         try:
@@ -375,7 +402,7 @@ def submit(
 
 
 def _create(
-    engine: Engine, settings: Settings, parent: Parent, params: StrainParamsV1, inputs: Mapping[str, str | None]
+    engine: Engine, parent: Parent, params: StrainParamsV1, inputs: Mapping[str, str | None], output_folder: str
 ) -> tuple[int, int, str | None]:
     """Save the run and its job, then publish its files: its ID, its job's, and why its publication failed (the
     run is then Failed)."""
@@ -393,7 +420,7 @@ def _create(
         )
         session.add(run)
         session.flush()
-        directory = os.path.join(settings.files.runs_root, RUNS_FOLDER, f"S{run.strain_id}")
+        directory = os.path.join(output_folder, f"S{run.strain_id}")
         run.output_path = os.path.join(directory, OUTPUT_FILENAME)
         job.run_directory = directory
         strain_id, job_id = run.strain_id, job.job_id
@@ -414,6 +441,7 @@ def _create(
     assert source is not None  # checked
     try:
         with publishing(engine, job_id=job_id, display_id=display_id, now=now):
+            os.makedirs(directory)  # Claim the new leaf without following an existing link or reusing a folder.
             publish_run_inputs(
                 engine,
                 job_id=job_id,
@@ -498,9 +526,10 @@ def artifact(path: str | None, *, active: bool) -> StrainArtifact:
     )
 
 
-def _item(row: _Row) -> dict[str, Any]:
+def _item(row: _Row) -> tuple[dict[str, Any], str | None, bool, str | None]:
+    """Capture a run's fields and paths before closing the database session."""
     run = row.run
-    return {
+    item = {
         "strain_id": run.strain_id,
         "label": f"S{run.strain_id}",
         "indexing_id": run.indexing_id,
@@ -509,10 +538,17 @@ def _item(row: _Row) -> dict[str, Any]:
         "parameters": run.parameters,
         "job": _strain_job(row),
     }
+    active = row.job.status in ACTIVE_STATUSES
+    progress_directory = row.job.run_directory if row.job.status == JobStatus.RUNNING else None
+    return item, run.output_path, active, progress_directory
 
 
-def _active(row: _Row) -> bool:
-    return row.job.status in ACTIVE_STATUSES
+def _with_files(item: dict[str, Any], path: str | None, active: bool, progress_directory: str | None) -> dict[str, Any]:
+    return {
+        **item,
+        "artifact": artifact(path, active=active),
+        "fit_progress": read_strain_fit_progress(progress_directory),
+    }
 
 
 def list_runs(sessions: sessionmaker[Session], indexing_id: int) -> StrainRunList:
@@ -527,14 +563,12 @@ def list_runs(sessions: sessionmaker[Session], indexing_id: int) -> StrainRunLis
             .where(StrainRun.indexing_id == indexing_id)
             .order_by(StrainRun.strain_id.desc())
         )
-        rows = _rows(session, statement)
-        items = [(_item(row), row.run.output_path, _active(row)) for row in rows]
-    return StrainRunList(
-        runs=[StrainRunItem(**item, artifact=artifact(path, active=active)) for item, path, active in items]
-    )
+        items = [_item(row) for row in _rows(session, statement)]
+    return StrainRunList(runs=[StrainRunItem(**_with_files(*item)) for item in items])
 
 
-def _read_run(sessions: sessionmaker[Session], strain_id: int) -> tuple[dict[str, Any], str | None, bool, str | None]:
+def get_run(sessions: sessionmaker[Session], strain_id: int) -> StrainRunDetail:
+    """``S<id>``, its job and messages, and its file's state; 404 for an unknown run."""
     with session_scope(sessions) as session:
         statement = (
             select(StrainRun, Job).join(Job, Job.job_id == StrainRun.job_id).where(StrainRun.strain_id == strain_id)
@@ -543,13 +577,8 @@ def _read_run(sessions: sessionmaker[Session], strain_id: int) -> tuple[dict[str
         if not rows:
             raise StrainRunNotFound(strain_id)
         row = rows[0]
-        return _item(row), row.run.output_path, _active(row), row.job.messages
-
-
-def get_run(sessions: sessionmaker[Session], strain_id: int) -> StrainRunDetail:
-    """``S<id>``, its job and messages, and its file's state; 404 for an unknown run."""
-    item, path, active, messages = _read_run(sessions, strain_id)
-    return StrainRunDetail(**item, artifact=artifact(path, active=active), messages=messages)
+        item, messages = _item(row), row.job.messages
+    return StrainRunDetail(**_with_files(*item), messages=messages)
 
 
 # ---------------------------------------------------------------------------

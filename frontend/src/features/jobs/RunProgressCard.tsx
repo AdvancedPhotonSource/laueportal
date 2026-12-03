@@ -7,6 +7,7 @@ import {
 
 import type { JobDetail } from "@/api"
 import { RunProgressBar } from "@/components/RunProgressBar"
+import { jobFitProgress } from "@/lib/run-status"
 import { cn } from "@/lib/utils"
 import {
   noInputsText,
@@ -35,9 +36,19 @@ const REMOTE_COUNTERS = "Progress counters update after the results return"
  */
 export function RunProgressCard({ job }: { job: JobDetail }) {
   const { progress } = job
+  const fitProgress = jobFitProgress(job)
   return (
     <JobCard title="Run Progress">
-      {progress.n_inputs === 0 ? (
+      {fitProgress !== undefined ? (
+        <div className="flex flex-col gap-3">
+          <RunProgressBar
+            fitProgress={fitProgress}
+            status={job.status}
+            size="md"
+          />
+          <ProgressNotes notes={progressNotes(job)} />
+        </div>
+      ) : progress.n_inputs === 0 ? (
         <p className="text-muted-foreground">{noInputsText(job)}</p>
       ) : (
         <div className="flex flex-col gap-3">

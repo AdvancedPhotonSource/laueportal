@@ -13,11 +13,12 @@ import {
 export function JobStatusCell({ row }: { row: RunMonitorRow }) {
   const remote = remoteStatus(row)
   if (!remote) {
+    const strain = row.run?.kind === "strain"
     return (
       <RunStatusValue
         status={row.status}
-        processed={row.n_processed}
-        total={row.n_inputs}
+        processed={strain ? undefined : row.n_processed}
+        total={strain ? undefined : row.n_inputs}
         held={row.held}
       />
     )

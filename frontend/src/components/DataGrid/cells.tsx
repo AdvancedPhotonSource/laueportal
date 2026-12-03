@@ -76,8 +76,8 @@ export function RunStatusValue({
   held,
 }: {
   status: string
-  processed: number
-  total: number
+  processed?: number
+  total?: number
   held: boolean
 }) {
   const badge = (

@@ -194,6 +194,13 @@ class RemoteObservation(_ApiModel):
     launcher did not say."""
 
 
+class StrainFitProgress(_ApiModel):
+    """Selected diffraction patterns fitted so far, including fits that did not converge."""
+
+    completed: int = Field(ge=0, strict=True)
+    total: int = Field(gt=0, strict=True)
+
+
 class JobSummary(_ApiModel):
     """One row of the run monitor (``GET /api/v1/jobs``): a job and the run it executes."""
 
@@ -212,7 +219,9 @@ class JobSummary(_ApiModel):
     n_failed: int
     n_not_run: int
     n_processed: int
-    """Inputs processed, with or without an error (``n_succeeded`` + ``n_failed``): the Run Progress."""
+    """Inputs processed, with or without an error (``n_succeeded`` + ``n_failed``)."""
+    fit_progress: StrainFitProgress | None = None
+    """The latest recorded fit counts for a strain job, used in the Run Progress cell. Neither sorts nor filters."""
     start_time: UTCTimestamp | None
     """When the run started; null until it does."""
     duration_seconds: float | None
@@ -525,6 +534,8 @@ class JobDetail(_ApiModel):
     messages: str | None
     """The job's messages, one line per event, oldest first."""
     progress: JobProgress
+    fit_progress: StrainFitProgress | None = None
+    """The latest recorded fit counts for a strain job, once it has completed a batch."""
     remote: JobRemoteRun | None
     """Null for a local run."""
     held: bool

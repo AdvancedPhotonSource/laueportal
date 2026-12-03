@@ -3691,6 +3691,17 @@
             ],
             "title": "Finish Time"
           },
+          "fit_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrainFitProgress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest recorded fit counts for a strain job, once it has completed a batch."
+          },
           "held": {
             "description": "A queued local batch run held by an open live session (``JobSummary.held``).",
             "title": "Held",
@@ -4204,6 +4215,17 @@
             "title": "Execution",
             "type": "string"
           },
+          "fit_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrainFitProgress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest recorded fit counts for a strain job, used in the Run Progress cell. Neither sorts nor filters."
+          },
           "held": {
             "description": "A queued local batch run held by an open live session: no batch run starts while a live run is queued or\nrunning; it starts once the session has ended. It neither sorts nor filters.",
             "title": "Held",
@@ -4243,7 +4265,7 @@
             "type": "integer"
           },
           "n_processed": {
-            "description": "Inputs processed, with or without an error (``n_succeeded`` + ``n_failed``): the Run Progress.",
+            "description": "Inputs processed, with or without an error (``n_succeeded`` + ``n_failed``).",
             "title": "N Processed",
             "type": "integer"
           },
@@ -9871,6 +9893,27 @@
         "title": "StrainArtifactState",
         "type": "string"
       },
+      "StrainFitProgress": {
+        "description": "Selected diffraction patterns fitted so far, including fits that did not converge.",
+        "properties": {
+          "completed": {
+            "minimum": 0.0,
+            "title": "Completed",
+            "type": "integer"
+          },
+          "total": {
+            "exclusiveMinimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "completed",
+          "total"
+        ],
+        "title": "StrainFitProgress",
+        "type": "object"
+      },
       "StrainJob": {
         "description": "A strain run's job.",
         "properties": {
@@ -10721,6 +10764,17 @@
           "artifact": {
             "$ref": "#/components/schemas/StrainArtifact"
           },
+          "fit_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrainFitProgress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Live fit counts while the run is fitting or finishing its results."
+          },
           "indexing_id": {
             "title": "Indexing Id",
             "type": "integer"
@@ -10805,6 +10859,17 @@
         "properties": {
           "artifact": {
             "$ref": "#/components/schemas/StrainArtifact"
+          },
+          "fit_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrainFitProgress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Live fit counts while the run is fitting or finishing its results."
           },
           "indexing_id": {
             "title": "Indexing Id",
@@ -14715,7 +14780,7 @@
     },
     "/api/v1/jobs": {
       "get": {
-        "description": "The run monitor (the grid query protocol), live (`changed_since`: the active jobs\nand those changed since). Sort and filter: `job_id`, `scan_number`, `duration_seconds`, the counters\n`n_inputs`, `n_succeeded`, `n_failed`, `n_not_run`, `n_processed` (number), `author`, `phase`, `status`,\n`target`, `execution` (by the names shown: `APS`, `ALCF`), `dm_state` (text) and\n`start_time` (date); `status` sorts in the lifecycle order (queued, running, finished, failed, cancelled); `run`\nfilters as text on its label (`I12`, `R3`) and does not sort; `message` and a `crux` run's `observation` (the job page's, for the Status cell) neither sort nor filter.\nDefault sort `-job_id`.",
+        "description": "The run monitor (the grid query protocol), live (`changed_since`: the active jobs\nand those changed since). Sort and filter: `job_id`, `scan_number`, `duration_seconds`, the counters\n`n_inputs`, `n_succeeded`, `n_failed`, `n_not_run`, `n_processed` (number), `author`, `phase`, `status`,\n`target`, `execution` (by the names shown: `APS`, `ALCF`), `dm_state` (text) and\n`start_time` (date); `status` sorts in the lifecycle order (queued, running, finished, failed, cancelled); `run`\nfilters as text on its label (`I12`, `R3`) and does not sort; `message`, a strain run's `fit_progress`, and a\n`crux` run's `observation` (for the Status cell) neither sort nor filter.\nDefault sort `-job_id`.",
         "operationId": "listJobs",
         "parameters": [
           {

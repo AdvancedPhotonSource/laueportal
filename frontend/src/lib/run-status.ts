@@ -1,6 +1,7 @@
 // A run's status and progress counters as text, on the API's values: statuses are lower-case strings.
 
-import { RunStatus } from "@/api"
+import { RunStatus, type JobSummary, type StrainFitProgress } from "@/api"
+import { formatCount } from "@/lib/format"
 
 /** The label for each status (Queued, Running, Finished, Failed, Cancelled). */
 export const RUN_STATUS_LABELS: Record<RunStatus, string> = {
@@ -47,7 +48,8 @@ export interface RunCounts {
   n_not_run: number
 }
 
-export type ProgressSegmentKind = "succeeded" | "failed" | "notRun" | "pending"
+export type ProgressSegmentKind =
+  "succeeded" | "failed" | "notRun" | "pending" | "completed"
 
 export interface ProgressSegment {
   kind: ProgressSegmentKind
@@ -62,7 +64,7 @@ export interface ProgressSegment {
 
 export interface RunProgress {
   total: number
-  /** Succeeded plus failed. */
+  /** Inputs processed or pattern fits completed. */
   processed: number
   /** `3/10 processed, 1 failed, 2 not run`; "No inputs" without inputs. */
   text: string
@@ -74,6 +76,10 @@ function count(value: number | null | undefined): number {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.max(0, value)
     : 0
+}
+
+function processedText(processed: number, total: number): string {
+  return `${String(processed)}/${String(total)} processed`
 }
 
 /**
@@ -106,8 +112,58 @@ export function runProgress(counts: RunCounts, status?: unknown): RunProgress {
       animated: kind === "pending" && status === RunStatus.running,
     }))
 
-  let text = `${String(processed)}/${String(total)} processed`
+  let text = processedText(processed, total)
   if (failed > 0) text += `, ${String(failed)} failed`
   if (notRun > 0) text += `, ${String(notRun)} not run`
   return { total, processed, text, segments }
+}
+
+/** Fit counts, null while waiting for a strain job's first batch, or undefined for input counts. */
+export function jobFitProgress(
+  job: Pick<JobSummary, "run" | "status" | "fit_progress">
+): StrainFitProgress | null | undefined {
+  if (job.run?.kind !== "strain") return undefined
+  return job.fit_progress ?? (isActiveStatus(job.status) ? null : undefined)
+}
+
+/** A strain job's bar measures fitted patterns; convergence is reported with the results. */
+export function fitRunProgress(
+  fits: StrainFitProgress | null,
+  status?: RunStatus
+): RunProgress {
+  const running = status === RunStatus.running
+  if (fits === null) {
+    return {
+      total: 0,
+      processed: 0,
+      text: running ? "Fitting patterns" : "—",
+      segments: [],
+    }
+  }
+  const { completed, total } = fits
+  const parts: [ProgressSegmentKind, number, string][] = [
+    ["completed", completed, "fits completed"],
+    [
+      "pending",
+      total - completed,
+      running ? "fits pending" : "fits not completed",
+    ],
+  ]
+  return {
+    total,
+    processed: completed,
+    text:
+      completed === total && running
+        ? "Finishing results"
+        : processedText(completed, total),
+    segments: parts
+      .filter(([, count]) => count > 0)
+      .map(([kind, count, label]) => ({
+        kind,
+        count,
+        percent: (count / total) * 100,
+        title: `${formatCount(count)} ${label}`,
+        animated: kind === "pending" && running,
+      })),
+  }
 }

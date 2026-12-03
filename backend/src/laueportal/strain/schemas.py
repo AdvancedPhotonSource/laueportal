@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from laueportal.core.problems import ProblemItem
-from laueportal.jobs.schemas import RunStatus
+from laueportal.jobs.schemas import RunStatus, StrainFitProgress
 from laueportal.strain.params import StrainParamsV1
 
 StrainQuantity = Literal[
@@ -118,6 +118,8 @@ class StrainRunItem(_ApiModel):
     """The run's ``strain/v1`` form."""
     job: StrainJob
     artifact: StrainArtifact
+    fit_progress: StrainFitProgress | None = None
+    """Live fit counts while the run is fitting or finishing its results."""
 
 
 class StrainRunList(_ApiModel):

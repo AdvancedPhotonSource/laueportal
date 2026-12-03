@@ -94,6 +94,7 @@ def test_list_jobs_returns_every_job_newest_first(client: TestClient) -> None:
         "n_failed": 0,
         "n_not_run": 0,
         "n_processed": 10,
+        "fit_progress": None,
         "start_time": "2026-10-18T11:00:00Z",
         "duration_seconds": 1800.0,
         "message": "Finished: 10 succeeded",  # the last line, its trailing line break left out
@@ -116,6 +117,7 @@ def test_list_jobs_returns_every_job_newest_first(client: TestClient) -> None:
         "n_failed": 1,
         "n_not_run": 1,
         "n_processed": 2,
+        "fit_progress": None,
         "start_time": "2026-10-18T11:10:00Z",
         "duration_seconds": 300.0,
         "message": "PBS exit status 1",
@@ -158,6 +160,7 @@ def test_list_jobs_returns_every_job_newest_first(client: TestClient) -> None:
         "n_failed": 0,
         "n_not_run": 0,
         "n_processed": 0,
+        "fit_progress": None,
         "start_time": None,
         "duration_seconds": None,
         "message": None,

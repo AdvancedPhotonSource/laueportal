@@ -10,7 +10,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Header, Path, Query, Request, Response
 
-from laueportal.core.api import EngineDep, SessionDep, SessionsDep, SettingsDep, read_folders
+from laueportal.core.api import EngineDep, SessionsDep, SettingsDep, read_folders
 from laueportal.core.db import SQLITE_INTEGER_MAX
 from laueportal.core.paging import LiveGridParams
 from laueportal.core.problems import Problem, ProblemError
@@ -50,16 +50,17 @@ JobId = Annotated[int, Path(ge=0, le=SQLITE_INTEGER_MAX, description="The job ID
     response_model=JobPage,
     openapi_extra=service.JOB_GRID.openapi_extra(),
 )
-def list_jobs(params: Annotated[LiveGridParams, Query()], session: SessionDep, response: Response) -> JobPage:
+def list_jobs(params: Annotated[LiveGridParams, Query()], sessions: SessionsDep, response: Response) -> JobPage:
     """The run monitor (the grid query protocol), live (`changed_since`: the active jobs
     and those changed since). Sort and filter: `job_id`, `scan_number`, `duration_seconds`, the counters
     `n_inputs`, `n_succeeded`, `n_failed`, `n_not_run`, `n_processed` (number), `author`, `phase`, `status`,
     `target`, `execution` (by the names shown: `APS`, `ALCF`), `dm_state` (text) and
     `start_time` (date); `status` sorts in the lifecycle order (queued, running, finished, failed, cancelled); `run`
-    filters as text on its label (`I12`, `R3`) and does not sort; `message` and a `crux` run's `observation` (the job page's, for the Status cell) neither sort nor filter.
+    filters as text on its label (`I12`, `R3`) and does not sort; `message`, a strain run's `fit_progress`, and a
+    `crux` run's `observation` (for the Status cell) neither sort nor filter.
     Default sort `-job_id`."""
     response.headers["Cache-Control"] = "no-store"
-    return service.list_jobs(session, params)
+    return service.list_jobs(sessions, params)
 
 
 @router.get("/jobs/{job_id}", name="getJob", summary="Get a job", response_model=JobDetail)

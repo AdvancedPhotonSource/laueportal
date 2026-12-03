@@ -8,6 +8,7 @@ import json
 import shutil
 import time
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import anyio
@@ -19,8 +20,12 @@ from sqlalchemy.orm import Session
 from laueportal.core.db import make_sessionmaker
 from laueportal.files.probe import NOT_RESPONDING
 from laueportal.indexing.models import IndexingRun
+from laueportal.jobs import summary
+from laueportal.jobs.dispatch import claim_run
 from laueportal.jobs.models import Job
+from laueportal.jobs.rundir import write_json_file
 from laueportal.jobs.state import JobStatus, RunPhase
+from laueportal.strain import FIT_PROGRESS_FILENAME
 from laueportal.strain.models import StrainRun
 from laueportal.strain.params import REFERENCE_CELL_ANGLES, REFERENCE_CELL_SHAPE, REFERENCE_CELL_VOLUME
 from laueportal.strain.service import DEPTH_RUN_ERROR, LAUE_MATCHING_WARNING, STRAIN_AT_ONCE
@@ -147,6 +152,14 @@ def test_validation_needs_a_crystal_or_a_reference_cell_and_results(portal: Port
 
 def test_a_created_run_has_its_folder_its_request_and_one_input_and_is_queued(portal: Portal) -> None:
     portal.parent()
+    index_directory = portal.data / "recorded_index_1"
+    index_directory.mkdir()
+    with Session(portal.engine) as session:
+        index = session.get(IndexingRun, 1)
+        assert index is not None
+        index.output_path = str(index_directory)
+        session.commit()
+
     response = _create(portal, {"patterns": "all", "label": "grain A"})
     again = _create(portal, {"patterns": "all", "label": "grain A"})
     other = _create(portal, {"patterns": "best"})
@@ -160,7 +173,7 @@ def test_a_created_run_has_its_folder_its_request_and_one_input_and_is_queued(po
     )
     assert (again.status_code, again.json()) == (201, body)  # the same key and body: the same answer
     assert other.status_code == 409
-    directory = Path(portal.settings.files.runs_root) / "strain" / "S1"
+    directory = index_directory / "strain" / "S1"
     request = json.loads((directory / "request.json").read_text())
     assert request["kind"] == "strain"
     assert request["run"] == {"strain_id": 1, "job_id": body["job_id"], "indexing_id": 1, "scan_number": None}
@@ -181,6 +194,20 @@ def test_a_created_run_has_its_folder_its_request_and_one_input_and_is_queued(po
         assert (job.status, job.phase, job.n_inputs) == (JobStatus.QUEUED, RunPhase.QUEUED, 1)
 
 
+def test_a_strain_run_refuses_a_folder_redirected_outside_its_indexation(portal: Portal) -> None:
+    portal.parent()
+    elsewhere = portal.data / "elsewhere"
+    elsewhere.mkdir()
+    (portal.results.parent / "strain").symlink_to(elsewhere, target_is_directory=True)
+
+    response = _create(portal, {})
+    assert response.status_code == 422
+    assert _codes(response.json()) == {"indexing_id": "strain_output"}
+    assert list(elsewhere.iterdir()) == []
+    with Session(portal.engine) as session:
+        assert session.scalar(select(func.count()).select_from(StrainRun)) == 0
+
+
 def test_the_run_monitor_the_job_page_and_the_status_page_name_its_indexing_run(portal: Portal) -> None:
     portal.parent()
     created = _create(portal, {"patterns": "best"}).json()
@@ -192,6 +219,85 @@ def test_the_run_monitor_the_job_page_and_the_status_page_name_its_indexing_run(
     status = portal.client.get(f"{API}/system/status").json()
     assert [run["run"] for run in status["active_runs"]] == [reference]
     assert [item["run"] for item in status["next_up"]] == [reference]
+
+
+def test_fit_counts_are_job_progress_in_the_monitor_and_job_page(portal: Portal) -> None:
+    portal.parent()
+    job_id = _create(portal, {"patterns": "all"}).json()["job_id"]
+    assert claim_run(portal.engine, job_id)
+    with Session(portal.engine) as session:
+        job = session.get(Job, job_id)
+        assert job is not None and job.run_directory is not None
+        progress_path = Path(job.run_directory) / FIT_PROGRESS_FILENAME
+
+    def displayed_counts() -> list[Any]:
+        job_detail = portal.client.get(f"{API}/jobs/{job_id}").json()
+        monitor = next(row for row in portal.client.get(f"{API}/jobs").json()["rows"] if row["job_id"] == job_id)
+        assert (job_detail["progress"]["n_processed"], job_detail["progress"]["n_inputs"]) == (0, 1)
+        assert (monitor["n_processed"], monitor["n_inputs"]) == (0, 1)
+        return [
+            monitor["fit_progress"],
+            portal.client.get(FORM).json()["runs"][0]["fit_progress"],
+            portal.client.get(f"{API}/strain-runs/1").json()["fit_progress"],
+            job_detail["fit_progress"],
+        ]
+
+    assert displayed_counts() == [None] * 4
+    for completed in (2, 4):
+        counts = {"completed": completed, "total": 4}
+        write_json_file(progress_path, counts, overwrite=True)
+        assert displayed_counts() == [counts] * 4
+    write_json_file(progress_path, {"completed": 5, "total": 4}, overwrite=True)
+    assert displayed_counts() == [None] * 4
+
+    write_json_file(progress_path, {"completed": 2, "total": 4}, overwrite=True)
+    with Session(portal.engine) as session, session.begin():
+        job = session.get(Job, job_id)
+        assert job is not None
+        job.status = JobStatus.CANCELLED
+        job.phase = RunPhase.CANCELLED
+    partial = {"completed": 2, "total": 4}
+    assert displayed_counts() == [partial, None, None, partial]
+
+
+@pytest.mark.usefixtures("gc_disabled")
+@pytest.mark.parametrize("view", ["monitor", "strain"])
+def test_fit_progress_is_optional_if_the_file_stalls_after_its_first_open(
+    portal: Portal, monkeypatch: pytest.MonkeyPatch, view: str
+) -> None:
+    portal.parent()
+    job_id = _create(portal, {}).json()["job_id"]
+    assert claim_run(portal.engine, job_id)
+    progress_path = portal.results.parent / "strain" / "S1" / FIT_PROGRESS_FILENAME
+    write_json_file(progress_path, {"completed": 1, "total": 3})
+    install_probe(monkeypatch, mounts=(progress_path.parent,), timeout=TIMEOUT)
+    entered, release = Event(), Event()
+    opens = 0
+    pool: Any = portal.engine.pool
+    checked_out = []
+    original = summary._open_regular
+
+    def open_regular(path: str) -> int:
+        nonlocal opens
+        if path == str(progress_path):
+            opens += 1
+            if opens == 2:
+                checked_out.append(pool.checkedout())
+                entered.set()
+                release.wait(3)
+        return original(path)
+
+    monkeypatch.setattr(summary, "_open_regular", open_regular)
+    try:
+        response = portal.client.get(f"{API}/jobs" if view == "monitor" else f"{API}/strain-runs/1")
+        assert entered.is_set() and opens == 2
+        assert checked_out == [0]
+        assert response.status_code == 200
+        body = response.json()
+        row = next(row for row in body["rows"] if row["job_id"] == job_id) if view == "monitor" else body
+        assert row["fit_progress"] is None
+    finally:
+        release.set()
 
 
 def test_a_form_with_an_error_creates_nothing_and_its_key_can_be_used_again(portal: Portal) -> None:
@@ -325,7 +431,7 @@ def test_refine_one_fits_one_pattern_now_and_stores_nothing(portal: Portal) -> N
     assert empty_frame.status_code == 404
     assert (no_crystal.status_code, _codes(no_crystal.json())) == (422, {"crystal_path": "not_found"})
     assert malformed.status_code == 422
-    assert not (Path(portal.settings.files.runs_root) / "strain").exists()
+    assert not (portal.results.parent / "strain").exists()
     with Session(portal.engine) as session:
         assert session.scalar(select(func.count()).select_from(StrainRun)) == 0
 

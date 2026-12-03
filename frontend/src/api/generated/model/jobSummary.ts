@@ -7,6 +7,7 @@
 import type { RemoteObservation } from './remoteObservation';
 import type { RunReference } from './runReference';
 import type { RunStatus } from './runStatus';
+import type { StrainFitProgress } from './strainFitProgress';
 
 /**
  * One row of the run monitor (``GET /api/v1/jobs``): a job and the run it executes.
@@ -29,6 +30,8 @@ export interface JobSummary {
      * (``local``, ``aps``), ``ALCF`` (``crux``), else the target. It sorts and filters as text, the name shown.
      */
   execution: string;
+  /** The latest recorded fit counts for a strain job, used in the Run Progress cell. Neither sorts nor filters. */
+  fit_progress?: StrainFitProgress | null;
   /**
      * A queued local batch run held by an open live session: no batch run starts while a live run is queued or
      * running; it starts once the session has ended. It neither sorts nor filters.
@@ -46,7 +49,7 @@ export interface JobSummary {
   n_failed: number;
   n_inputs: number;
   n_not_run: number;
-  /** Inputs processed, with or without an error (``n_succeeded`` + ``n_failed``): the Run Progress. */
+  /** Inputs processed, with or without an error (``n_succeeded`` + ``n_failed``). */
   n_processed: number;
   n_succeeded: number;
   /**

@@ -172,6 +172,38 @@ afterEach(() => {
 })
 
 describe("the job page", () => {
+  it.each([
+    ["running", null, "Fitting patterns"],
+    ["running", { completed: 1024, total: 8000 }, "1024/8000 processed"],
+    ["running", { completed: 8000, total: 8000 }, "Finishing results"],
+    ["finished", { completed: 8000, total: 8000 }, "8000/8000 processed"],
+  ] as const)(
+    "shows %s strain progress as %j",
+    async (status, progress, label) => {
+      await openJob("/jobs/41", {
+        job: makeJobDetail({
+          run: { kind: "strain", id: 1, label: "S1", indexing_id: 5 },
+          fit_progress: progress,
+          status,
+          phase: status,
+        }),
+      })
+      const card = await vi.waitFor(() => region("Run Progress"))
+      expect(card.textContent).toContain(label)
+      expect(
+        region("Job Details").querySelector("[data-status]")?.textContent
+      ).toBe(status === "running" ? "Running" : "Finished")
+      const bars = card.querySelectorAll('[role="progressbar"]')
+      expect(bars).toHaveLength(progress ? 1 : 0)
+      expect(bars[0]?.getAttribute("aria-valuenow")).toBe(
+        progress?.completed.toString()
+      )
+      expect(bars[0]?.getAttribute("aria-valuemax")).toBe(
+        progress?.total.toString()
+      )
+    }
+  )
+
   it("shows a running local job: its run and scan, details, counters and heartbeat", async () => {
     await openJob("/jobs/41")
     await vi.waitFor(() => {

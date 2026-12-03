@@ -1,5 +1,6 @@
-import type { RunStatus } from "@/api"
+import type { RunStatus, StrainFitProgress } from "@/api"
 import {
+  fitRunProgress,
   runProgress,
   type ProgressSegmentKind,
   type RunCounts,
@@ -12,25 +13,33 @@ const SEGMENT_COLOURS: Record<ProgressSegmentKind, string> = {
   failed: "bg-destructive",
   notRun: "bg-muted-foreground",
   pending: "bg-warning",
+  completed: "bg-success",
 }
+
+type ProgressSource =
+  | { counts: RunCounts; fitProgress?: undefined }
+  | { counts?: never; fitProgress: StrainFitProgress | null }
 
 /**
  * A run's progress as a segmented bar: `3/10 processed, 1 failed, 2 not run` over a bar of
  * succeeded, failed, not-run and pending inputs (pending ones striped and moving while the run
- * runs); "No inputs" for a run without inputs. `sm` fits a grid row, `md` a card.
+ * runs). A strain run counts completed pattern fits. `sm` fits a grid row, `md` a card.
  */
 export function RunProgressBar({
   counts,
+  fitProgress,
   status,
   size = "sm",
   className,
-}: {
-  counts: RunCounts
+}: ProgressSource & {
   status?: RunStatus
   size?: "sm" | "md"
   className?: string
 }) {
-  const progress = runProgress(counts, status)
+  const progress =
+    fitProgress === undefined
+      ? runProgress(counts, status)
+      : fitRunProgress(fitProgress, status)
   if (progress.total === 0) {
     return (
       <span className={cn("text-muted-foreground", className)}>
@@ -45,7 +54,7 @@ export function RunProgressBar({
         size === "sm" ? "gap-1" : "gap-1.5",
         className
       )}
-      title={progress.text}
+      title={fitProgress ? `${progress.text} (pattern fits)` : progress.text}
     >
       <span
         className={cn(

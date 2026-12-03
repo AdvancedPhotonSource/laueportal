@@ -448,6 +448,67 @@ test.describe("with the jobs answered by the test", () => {
     await expect(page.locator("body")).toHaveAttribute("data-loaded", "once")
   })
 
+  test("a strain job's Run Progress cell follows fits as batches finish", async ({
+    page,
+  }) => {
+    const job = makeJobSummary(12, {
+      run: { kind: "strain", id: 1, label: "S1", indexing_id: 5 },
+      status: "running",
+      phase: "running",
+      n_inputs: 1,
+      n_succeeded: 0,
+      n_failed: 0,
+      n_not_run: 0,
+      n_processed: 0,
+      fit_progress: { completed: 256, total: 8000 },
+    })
+    const historical = makeJobSummary(11, {
+      run: { kind: "strain", id: 2, label: "S2", indexing_id: 5 },
+      status: "finished",
+      phase: "finished",
+      n_inputs: 1,
+      n_succeeded: 1,
+      n_failed: 0,
+      n_not_run: 0,
+      n_processed: 1,
+    })
+    const api = await mockJobList(page, [job, historical])
+    await page.clock.install()
+    await open(page)
+    const progress = cell(page, 12, "n_processed")
+    const bar = progress.getByRole("progressbar")
+    await expect(status(page, 12)).toHaveText("Running")
+    await expect(bar).toHaveCount(1)
+    await expect(progress).toHaveText("256/8000 processed")
+    await expect(cell(page, 11, "n_processed")).toHaveText("1/1 processed")
+
+    api.update([
+      { ...job, fit_progress: { completed: 1024, total: 8000 } },
+      historical,
+    ])
+    await advanceUntil(page, 5_000, () =>
+      expect(bar).toHaveAttribute("aria-valuenow", "1024", SHORT)
+    )
+    const finishing = { ...job, fit_progress: { completed: 8000, total: 8000 } }
+    api.update([finishing, historical])
+    await advanceUntil(page, 5_000, () =>
+      expect(progress).toHaveText("Finishing results", SHORT)
+    )
+    api.update([
+      {
+        ...finishing,
+        status: "finished",
+        phase: "finished",
+        n_succeeded: 1,
+        n_processed: 1,
+      },
+      historical,
+    ])
+    await advanceUntil(page, 5_000, () =>
+      expect(progress).toHaveText("8000/8000 processed", SHORT)
+    )
+  })
+
   test("Stop says what happened to each job", async ({ page }) => {
     const api = await mockJobList(page, jobs(), (jobId) => ({
       status: 200,

@@ -49,6 +49,7 @@ interface ColumnOptions<K extends string> {
   /** The row's field: the column's ID, and the API's sort and filter key. */
   field: K
   header: string
+  headerTooltip?: string
   /** A filter, with a floating filter under the header (default true). */
   filterable?: boolean
   /** Default true. */
@@ -118,7 +119,8 @@ type TypeOptions<TRow, K extends Field<TRow>> =
             cell?: (row: TRow) => ReactNode
           }
         : TRow[K] extends Nullable<number>
-          ? { type: "progress" } | { type: "duration" }
+          ? | { type: "progress"; cell?: (row: TRow) => ReactNode }
+            | { type: "duration" }
           : never
       : never)
 
@@ -282,14 +284,13 @@ function renderer<TRow>(column: GridColumn<TRow>): ColDef<TRow> {
         suppressKeyboardEvent: ({ event }) => tabThroughLinks(event),
       }
     case "status":
+    case "progress":
       return column.cell
         ? {
             cellRenderer: CustomCell,
             cellRendererParams: { cell: column.cell },
           }
-        : { cellRenderer: StatusCell }
-    case "progress":
-      return { cellRenderer: ProgressCell }
+        : { cellRenderer: column.type === "status" ? StatusCell : ProgressCell }
     case "custom":
       return {
         cellRenderer: CustomCell,
@@ -310,6 +311,7 @@ export function toColumnDefs<TRow>(
       // A top-level field of the row (AG Grid's type also allows dotted paths, which TS cannot relate).
       field: column.field as unknown as ColDef<TRow>["field"],
       headerName: column.header,
+      headerTooltip: column.headerTooltip,
       // No cell data type inference (AG Grid infers only on the client-side model, `rows`): a date column
       // keeps its date filter on the local day, as on the server, not a date-and-time one.
       cellDataType: false,

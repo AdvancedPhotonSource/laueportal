@@ -231,6 +231,7 @@ export * from './selectionStatsSymmetry';
 export * from './simulatedReflection';
 export * from './strainArtifact';
 export * from './strainArtifactState';
+export * from './strainFitProgress';
 export * from './strainJob';
 export * from './strainMap';
 export * from './strainParamsV1';

@@ -5,6 +5,7 @@
  * OpenAPI spec version: 2.0.0.dev0
  */
 import type { StrainArtifact } from './strainArtifact';
+import type { StrainFitProgress } from './strainFitProgress';
 import type { StrainJob } from './strainJob';
 import type { StrainRunItemParameters } from './strainRunItemParameters';
 
@@ -13,6 +14,8 @@ import type { StrainRunItemParameters } from './strainRunItemParameters';
  */
 export interface StrainRunItem {
   artifact: StrainArtifact;
+  /** Live fit counts while the run is fitting or finishing its results. */
+  fit_progress?: StrainFitProgress | null;
   indexing_id: number;
   job: StrainJob;
   /** ``S<id>``. */

@@ -89,7 +89,8 @@ export const getListJobsUrl = (params?: ListJobsParams,) => {
  * `n_inputs`, `n_succeeded`, `n_failed`, `n_not_run`, `n_processed` (number), `author`, `phase`, `status`,
  * `target`, `execution` (by the names shown: `APS`, `ALCF`), `dm_state` (text) and
  * `start_time` (date); `status` sorts in the lifecycle order (queued, running, finished, failed, cancelled); `run`
- * filters as text on its label (`I12`, `R3`) and does not sort; `message` and a `crux` run's `observation` (the job page's, for the Status cell) neither sort nor filter.
+ * filters as text on its label (`I12`, `R3`) and does not sort; `message`, a strain run's `fit_progress`, and a
+ * `crux` run's `observation` (for the Status cell) neither sort nor filter.
  * Default sort `-job_id`.
  * @summary List jobs
  */

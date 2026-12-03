@@ -2,6 +2,8 @@
 import { createElement } from "react"
 
 import type { GridColumn } from "@/components/DataGrid"
+import { RunProgressBar } from "@/components/RunProgressBar"
+import { jobFitProgress } from "@/lib/run-status"
 import { JobStatusCell } from "./JobStatusCell"
 import type { RunMonitorRow } from "./remote-status"
 
@@ -43,7 +45,15 @@ export const JOB_COLUMNS: GridColumn<RunMonitorRow>[] = [
   {
     field: "n_processed",
     header: "Run Progress",
+    headerTooltip: "Sort and filter by processed inputs",
     type: "progress",
+    cell: (row) => {
+      const fitProgress = jobFitProgress(row)
+      return createElement(RunProgressBar, {
+        ...(fitProgress === undefined ? { counts: row } : { fitProgress }),
+        status: row.status,
+      })
+    },
     width: 200,
   },
   { field: "start_time", header: "Start Time", type: "date", width: 150 },

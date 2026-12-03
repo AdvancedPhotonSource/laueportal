@@ -14,6 +14,7 @@ import {
 import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { ErrorState } from "@/components/ErrorState"
 import { LoadingState } from "@/components/LoadingState"
+import { RunProgressBar } from "@/components/RunProgressBar"
 import { RunStatusBadge } from "@/components/RunStatusBadge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -242,13 +243,7 @@ function RunsCard({
                   </TableCell>
                   <TableCell>
                     <span className="flex flex-wrap items-center gap-2">
-                      <RunStatusBadge
-                        status={run.job.status}
-                        {...(isActiveRun(run) && {
-                          processed: run.job.n_succeeded + run.job.n_failed,
-                          total: run.job.n_inputs,
-                        })}
-                      />
+                      <RunStatusBadge status={run.job.status} />
                       {run.job.held && run.job.status === RunStatus.queued && (
                         <span
                           className="text-xs text-muted-foreground"
@@ -270,10 +265,21 @@ function RunsCard({
                   <TableCell className="font-mono text-xs">
                     {settingsText(run.parameters)}
                   </TableCell>
-                  <TableCell className="text-right font-mono tabular-nums">
-                    {summary
-                      ? `${formatCount(summary.n_converged)} / ${formatCount(summary.n_fits)}`
-                      : "—"}
+                  <TableCell className="text-right">
+                    {summary ? (
+                      <span className="font-mono tabular-nums">
+                        {formatCount(summary.n_converged)} /{" "}
+                        {formatCount(summary.n_fits)}
+                      </span>
+                    ) : run.job.status === RunStatus.running ? (
+                      <RunProgressBar
+                        className="min-w-36"
+                        fitProgress={run.fit_progress ?? null}
+                        status={run.job.status}
+                      />
+                    ) : (
+                      "—"
+                    )}
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">
                     {summary ? formatStrain(summary.median_von_mises) : "—"}

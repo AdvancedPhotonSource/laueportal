@@ -10,6 +10,7 @@ import type { JobRemoteRun } from './jobRemoteRun';
 import type { RunConfiguration } from './runConfiguration';
 import type { RunReference } from './runReference';
 import type { RunStatus } from './runStatus';
+import type { StrainFitProgress } from './strainFitProgress';
 
 /**
  * The job page (``GET /api/v1/jobs/{job_id}``): the job row, its run's progress, a remote run's
@@ -27,6 +28,8 @@ export interface JobDetail {
      */
   duration_seconds: number | null;
   finish_time: string | null;
+  /** The latest recorded fit counts for a strain job, once it has completed a batch. */
+  fit_progress?: StrainFitProgress | null;
   /** A queued local batch run held by an open live session (``JobSummary.held``). */
   held: boolean;
   job_id: number;

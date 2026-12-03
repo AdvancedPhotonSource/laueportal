@@ -22,7 +22,7 @@ import {
 } from "@/api"
 import { formatAge, formatCount, formatDateTime } from "@/lib/format"
 import { backoff, isGone } from "@/lib/polling"
-import { isActiveStatus } from "@/lib/run-status"
+import { isActiveStatus, jobFitProgress } from "@/lib/run-status"
 import { remotePhaseView, type RemotePhaseView } from "./remote-status"
 import { jobRef, type JobRef } from "./run-monitor"
 
@@ -147,7 +147,11 @@ export function progressNotes(job: JobDetail): ProgressNote[] {
       : ""
     notes.push({ text: `Stop requested${at}.`, tone: "warning" })
   }
-  if (!isActiveStatus(job.status) && progress.n_inputs > 0) {
+  if (
+    !isActiveStatus(job.status) &&
+    progress.n_inputs > 0 &&
+    jobFitProgress(job) === undefined
+  ) {
     notes.push({
       text: `Processed ${String(progress.n_processed)} of ${plural(progress.n_inputs, "input")}: ${String(progress.n_succeeded)} succeeded, ${String(progress.n_failed)} failed, ${String(progress.n_not_run)} not run.`,
       tone: "muted",

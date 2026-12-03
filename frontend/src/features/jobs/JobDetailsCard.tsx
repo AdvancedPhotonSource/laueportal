@@ -2,7 +2,7 @@ import type { JobDetail } from "@/api"
 import { DefinitionList } from "@/components/DefinitionList"
 import { RunStatusBadge } from "@/components/RunStatusBadge"
 import { formatDateTime, formatDuration } from "@/lib/format"
-import { HELD_HINT, isActiveStatus } from "@/lib/run-status"
+import { HELD_HINT, isActiveStatus, jobFitProgress } from "@/lib/run-status"
 import { subheading } from "@/lib/styles"
 import { phaseNote } from "./job-page"
 import { JobCard } from "./JobCard"
@@ -14,12 +14,13 @@ import { JobCard } from "./JobCard"
 export function JobDetailsCard({ job }: { job: JobDetail }) {
   const note = phaseNote(job.status, job.phase)
   const active = isActiveStatus(job.status)
+  const showInputCounts = jobFitProgress(job) === undefined
   const status = (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <RunStatusBadge
         status={job.status}
-        processed={job.progress.n_processed}
-        total={job.progress.n_inputs}
+        processed={showInputCounts ? job.progress.n_processed : undefined}
+        total={showInputCounts ? job.progress.n_inputs : undefined}
       />
       {note && (
         <span className="text-muted-foreground" data-testid="phase-note">

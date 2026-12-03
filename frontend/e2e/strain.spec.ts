@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test"
 
-// Strain on the seeded stack (`make e2e`, nothing mocked): I1's Color Map before any strain run (Strain
+import type { StrainRunItem } from "@/api"
+import { advanceUntil, SHORT } from "./clock"
+
+// Strain on the seeded stack (`make e2e`): I1's Color Map before any strain run (Strain
 // disabled, "Run strain…"), the Strain tab's form checked by the API (Run Strain off while it has errors),
 // Refine 1, Run Strain with every pattern (a real strain run on the e2e worker's strain slot), the runs
 // table, View on Color Map (the Strain colour: run, quantity, frame, a zero-centred colorbar for a signed
@@ -94,6 +97,65 @@ async function colourRange(page: Page): Promise<[number, number]> {
     .getAttribute("aria-valuenow")
   return [Number(lo), Number(hi)]
 }
+
+test("the Fits column shows the shared progress bar during strain fitting", async ({
+  page,
+}) => {
+  const run: StrainRunItem = {
+    strain_id: 771,
+    indexing_id: 1,
+    label: "S771",
+    scan_number: null,
+    name: null,
+    parameters: null,
+    artifact: { state: "writing", path: null },
+    fit_progress: null,
+    job: {
+      job_id: 771,
+      status: "running",
+      phase: "running",
+      n_inputs: 1,
+      n_succeeded: 0,
+      n_failed: 0,
+      submit_time: null,
+      start_time: null,
+      finish_time: null,
+      message: null,
+      held: false,
+    },
+  }
+  await page.route("**/api/v1/indexing-runs/1/strain-runs", (route) =>
+    route.fulfill({ json: { runs: [run] } })
+  )
+  await page.clock.install()
+  await page.goto(`${I1}?tab=strain`)
+  const row = page
+    .getByRole("region", { name: "Strain runs" })
+    .getByRole("row")
+    .filter({ hasText: "S771" })
+  const fits = row.getByRole("cell").nth(3)
+  await expect(fits).toHaveText("Fitting patterns")
+
+  run.fit_progress = { completed: 256, total: 8000 }
+  await advanceUntil(page, 5_000, () =>
+    expect(fits).toHaveText("256/8000 processed", SHORT)
+  )
+  await expect(fits.getByRole("progressbar")).toHaveAttribute(
+    "aria-valuenow",
+    "256"
+  )
+  await expect(fits.locator('[data-segment="completed"]')).toHaveClass(
+    /\bbg-success\b/
+  )
+  await expect(
+    fits.getByTitle("256/8000 processed (pattern fits)")
+  ).toBeVisible()
+
+  run.fit_progress = { completed: 8000, total: 8000 }
+  await advanceUntil(page, 5_000, () =>
+    expect(fits).toHaveText("Finishing results", SHORT)
+  )
+})
 
 test("I1's strain: validate, Refine 1, a run, its Color Map and its fits, in both themes", async ({
   page,

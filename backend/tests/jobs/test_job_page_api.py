@@ -149,6 +149,7 @@ def test_a_local_runs_page_has_its_job_row_progress_and_configuration(
         "finish_time": isoformat_z(job.finish_time),
         "duration_seconds": round((job.finish_time - job.start_time).total_seconds(), 3),
         "messages": job.messages,
+        "fit_progress": None,
         "remote": None,
         "held": False,
         "live": None,

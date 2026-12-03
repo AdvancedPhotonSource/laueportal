@@ -4,10 +4,11 @@ controls' answers.
 The run monitor lists every job with the run it executes (an indexing or a reconstruction run, each joined by its unique
 ``job_id``), that run's scan, and where the run executes (the target and DM's state; a ``crux`` run's remote observation
 while it is active, ``job.remote_observation``, as the job page shows it, which the Status cell shows; it neither sorts
-nor filters). Two fields are computed outside the grid's sort and filter: the run reference (``run``) filters as text on
+nor filters). The run reference (``run``) filters as text on
 its label (``I12``) but does not sort, because a text sort would put ``I10`` before ``I9`` (the default order, by job
 ID, already orders runs by creation); and the last line of the messages (``message``) is taken in Python from the page's
-rows, so it neither sorts nor filters (SQLite has no cheap way to find a text's last line). Every other field sorts and
+rows, so it neither sorts nor filters (SQLite has no cheap way to find a text's last line). A strain job's fit counts
+are read after the session closes, and the progress sort and filter use the input counts. Other fields sort and
 filters, the computed ones too (author, scan and target are coalesced columns, the duration date arithmetic on the row);
 the status filters by its name and sorts by its code, in the lifecycle order (``jobs.progress.RUN_PROGRESS_FIELDS``).
 
@@ -24,11 +25,13 @@ raises a 404 or a 409 for what did not (not queued, a remote run).
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Unpack
 from urllib.parse import urlsplit
 
+from pydantic import ValidationError
 from sqlalchemy import ColumnElement, Engine, Select, String, and_, case, cast, exists, func, literal, not_, select
 from sqlalchemy.orm import Session, aliased, sessionmaker
 
@@ -37,6 +40,7 @@ from laueportal.core.paging import GridField, GridSpec, LiveGridParams, fetch_pa
 from laueportal.core.params import BACKEND_NAMES
 from laueportal.core.problems import ProblemError
 from laueportal.core.timeutil import UTCDateTime, utcnow
+from laueportal.files.probe import NotResponding, bounded
 from laueportal.indexing.models import IndexingRun
 from laueportal.jobs import controls, live_status, summary
 from laueportal.jobs.backends import LOCAL, is_remote
@@ -79,11 +83,13 @@ from laueportal.jobs.schemas import (
     RunHistory,
     RunReference,
     RunStatus,
+    StrainFitProgress,
     SubmittedRequest,
 )
 from laueportal.jobs.state import JobStatus, RunPhase
 from laueportal.reconstruction.models import ReconstructionRun
 from laueportal.remote import observation
+from laueportal.strain import FIT_PROGRESS_FILENAME
 from laueportal.strain.models import StrainRun
 
 JOB_GRID = GridSpec(
@@ -188,6 +194,7 @@ def job_list_query(now: datetime) -> Select[Unpack[tuple[Any, ...]]]:
             func.coalesce(ReconstructionRun.author, IndexingRun.author).label("author"),
             Job.phase.label("phase"),
             *grid_progress_columns(),
+            Job.run_directory.label("run_directory"),
             Job.start_time.label("start_time"),
             _duration_seconds(now).label("duration_seconds"),
             Job.messages.label("messages"),
@@ -215,24 +222,29 @@ def last_line(messages: str | None) -> str | None:
 
 def _job_summary(row: Mapping[Any, Any], now: datetime) -> JobSummary:
     values = dict(row)
+    strain_id = values.pop("strain_id")
     values["run"] = RunReference.of(
         indexing_id=values.pop("indexing_id"),
         reconstruction_id=values.pop("reconstruction_id"),
-        strain_id=values.pop("strain_id"),
+        strain_id=strain_id,
         strain_indexing_id=values.pop("strain_indexing_id"),
     )
     values["message"] = last_line(values.pop("messages"))
     stored = values.pop("stored_observation")
     values["observation"] = observation_view(values["target"], values["status_code"], stored, now)
+    directory = values.pop("run_directory")
+    if strain_id is not None and values["status_code"] != JobStatus.QUEUED:
+        values["fit_progress"] = read_strain_fit_progress(directory)
     return JobSummary.model_validate(values)
 
 
-def list_jobs(session: Session, params: LiveGridParams) -> JobPage:
+def list_jobs(sessions: sessionmaker[Session], params: LiveGridParams) -> JobPage:
     """One page of the run monitor: two queries. The page's ``as_of`` is the time running durations end at, and the
     time its rows' observations are read at (``observation_view``)."""
 
     now = utcnow()
-    page = fetch_page(session, job_list_query(now), JOB_GRID, params, as_of=now)
+    with session_scope(sessions) as session:
+        page = fetch_page(session, job_list_query(now), JOB_GRID, params, as_of=now)
     return JobPage(rows=[_job_summary(row, now) for row in page.rows], total=page.total, as_of=page.as_of)
 
 
@@ -331,6 +343,21 @@ def _job_progress(progress: RunProgress, *, remote: bool, stale_after_seconds: i
     )
 
 
+def read_strain_fit_progress(run_directory: str | None) -> StrainFitProgress | None:
+    """A strain job's advisory fit counts, read after its database session closes."""
+    if not run_directory:
+        return None
+    path = os.path.join(run_directory, FIT_PROGRESS_FILENAME)
+    try:
+        document, _ = bounded(path, lambda: summary.read_json_file(path, FIT_PROGRESS_FILENAME))
+        if document is None:
+            return None
+        progress = StrainFitProgress.model_validate(document)
+    except (NotResponding, ValidationError):
+        return None
+    return progress if progress.completed <= progress.total else None
+
+
 def _configuration(details: summary.RunDetails) -> RunConfiguration:
     request = summary.submitted_request(details)
     execution = summary.execution_info(details)
@@ -402,6 +429,11 @@ def get_job(sessions: sessionmaker[Session], job_id: int, *, stale_after_seconds
         messages=job.messages,
         progress=_job_progress(
             details.progress, remote=remote is not None, stale_after_seconds=stale_after_seconds, now=now
+        ),
+        fit_progress=(
+            read_strain_fit_progress(job.run_directory)
+            if strain is not None and job.status != JobStatus.QUEUED
+            else None
         ),
         remote=remote,
         held=held,

@@ -333,6 +333,7 @@ export {
 export type {
   GetStrainMapParams,
   StrainArtifact,
+  StrainFitProgress,
   StrainJob,
   StrainMap,
   StrainParamsV1,

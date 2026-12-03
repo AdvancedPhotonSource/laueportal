@@ -388,6 +388,7 @@ def test_openapi_contract_names(tmp_path: Path) -> None:
         "StrainRefineOneRequest",
         "StrainArtifact",
         "StrainArtifactState",
+        "StrainFitProgress",
         "StrainSummary",
         "StrainJob",
         "StrainRunItem",
