@@ -9,8 +9,8 @@ import { StatusCard } from "./StatusCard"
 import { queueView, type NextItemView } from "./system-status"
 
 /**
- * The queue (the job and conversion tables): its counts, the live slots in use, and the next
- * items the worker's dispatcher takes, in its order (the live runs, the conversions, then the runs
+ * The queue (the job and conversion tables): its counts, the live and strain slots in use, and the
+ * next items the worker's dispatcher takes, in its order (the live runs, the conversions, then the runs
  * moved to the front, then the rest).
  */
 export function QueueCard({ status }: { status: SystemStatus }) {
@@ -21,7 +21,7 @@ export function QueueCard({ status }: { status: SystemStatus }) {
         <p className="text-muted-foreground">Unknown</p>
       ) : (
         <div className="flex flex-col gap-3">
-          <dl className="grid grid-cols-4 gap-2 text-center">
+          <dl className="grid grid-cols-3 gap-2 text-center sm:grid-cols-5">
             {view.counts.map((count) => (
               <div
                 key={count.label}

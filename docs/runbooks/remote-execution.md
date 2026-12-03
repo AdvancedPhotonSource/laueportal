@@ -27,7 +27,7 @@ Deploy the same reviewed source revision to the enabled execution components. Ea
 | `requirements/compute.lock` | The compute nodes: the standalone runner and the MPI runner (no database or Globus) |
 
 A host that runs both the portal and the launcher installs `base.lock` and `launcher.lock` (they share versions).
-Install lauelab from GitHub at the commit `scripts/setup.sh` pins (`daf8225`) with `--no-deps`, as a regular
+Install lauelab from GitHub at the commit `scripts/setup.sh` pins (`96a9b4f`) with `--no-deps`, as a regular
 (non-editable) install, wherever the compute side or the portal runs. The launcher and portal can share a package recipe
 while retaining independent installed copies. The analysis and Compute endpoint environments remain separate.
 
@@ -69,7 +69,7 @@ micromamba create -y -p "$root/envs/laue-portal" --file "$root/src/environment.l
   ```bash
   uv pip install --python "$py" --require-hashes --no-deps -r "$root/src/requirements/compute.lock"
   micromamba run -p "$root/envs/laue-portal" uv pip install --python "$py" --no-deps \
-      "lauelab @ git+https://github.com/AdvancedPhotonSource/lauelab.git@daf8225e7e4b1ae1dcf89cab0ee52118f71e8438"
+      "lauelab @ git+https://github.com/AdvancedPhotonSource/lauelab.git@96a9b4fbaf8b242c0e1f2c97c517e909ad4b5c5e"
   uv pip check --python "$py"
   "$py" -c "from lauelab.indexing import merge_results_files, merge_xml_files"   # the MPI merge APIs
   ```
@@ -85,7 +85,7 @@ micromamba create -y -p "$root/envs/laue-portal" --file "$root/src/environment.l
   ```bash
   uv pip install --python "$py" --require-hashes --no-deps -r "$root/src/requirements/base.lock"
   micromamba run -p "$root/envs/laue-portal" uv pip install --python "$py" --no-deps \
-      "lauelab @ git+https://github.com/AdvancedPhotonSource/lauelab.git@daf8225e7e4b1ae1dcf89cab0ee52118f71e8438"
+      "lauelab @ git+https://github.com/AdvancedPhotonSource/lauelab.git@96a9b4fbaf8b242c0e1f2c97c517e909ad4b5c5e"
   uv pip install --python "$py" --no-deps -e "$root/src/backend"
   uv pip check --python "$py"
   ```
@@ -650,7 +650,7 @@ py="$release/env/bin/python"
 micromamba run -p "$release/env" env LAUEMATCHING_CUDA=require \
     uv pip install --python "$py" --require-hashes --no-deps -r "$release/src/requirements/compute-gpu.lock"
 micromamba run -p "$release/env" uv pip install --python "$py" --no-deps \
-    "lauelab @ git+https://github.com/AdvancedPhotonSource/lauelab.git@daf8225e7e4b1ae1dcf89cab0ee52118f71e8438"
+    "lauelab @ git+https://github.com/AdvancedPhotonSource/lauelab.git@96a9b4fbaf8b242c0e1f2c97c517e909ad4b5c5e"
 uv pip check --python "$py"
 "$py" -c "from laue_index import indexer; print(indexer.require_binary('STREAM'))"   # LaueMatchingGPUStream
 ```

@@ -21,16 +21,22 @@ import {
   DEFAULT_DETECTOR,
   DEFAULT_MAP,
   DEFAULT_POLE,
+  DEFAULT_STRAIN,
   MOTOR_AXES_3D,
   readDetector,
   readMap,
   readPole,
+  readStrain,
   type DetectorSettings,
   type MapSettings,
   type PoleSettings,
   type ScalarColorSettings,
   type ScalarMode,
+  type StrainSettings,
 } from "./viewer-slices"
+import { MapColor } from "@/api"
+import type { StrainQuantity } from "./strain"
+import type { ColorbarSettings } from "@/viz"
 
 /**
  * The schema version of the settings' shape: in the storage key and in copied links, which a value of another
@@ -61,6 +67,8 @@ export interface IndexingViewerSettings {
   pole: PoleSettings
   /** The Detector View tab's overlays, sizes and image (viewer-slices.ts). */
   detector: DetectorSettings
+  /** The Color Map strain colouring's quantity, frame and colorbars (viewer-slices.ts). */
+  strain: StrainSettings
 }
 
 /** The largest N: the API takes min_peaks = N + 1 up to 100,000. */
@@ -76,6 +84,7 @@ export const DEFAULT_SETTINGS: IndexingViewerSettings = {
   map: DEFAULT_MAP,
   pole: DEFAULT_POLE,
   detector: DEFAULT_DETECTOR,
+  strain: DEFAULT_STRAIN,
 }
 
 /** How long a typed N waits before the products read it (unless Enter or leaving the field applies it). */
@@ -124,12 +133,13 @@ function readScope(value: unknown): ScopeSettings {
 
 /** Settings from a stored or linked value: each field checked, defaults for the rest. */
 export function readSettings(value: unknown): IndexingViewerSettings {
-  const { scope, map, pole, detector } = record(value)
+  const { scope, map, pole, detector, strain } = record(value)
   return {
     scope: readScope(scope),
     map: readMap(map),
     pole: readPole(pole),
     detector: readDetector(detector),
+    strain: readStrain(strain),
   }
 }
 
@@ -154,6 +164,12 @@ export function migrateStored(
 export interface IndexingViewerState extends IndexingViewerSettings {
   /** The scope the products read (`useScopeParams`): `scope`, once a typed N has applied. Not stored. */
   appliedScope: ScopeSettings
+  /**
+   * The Color Map's last Indexing colour mode, which the Indexing source returns to from Strain
+   * (across tabs; this session only, not stored or linked).
+   */
+  lastIndexingColor: MapColor
+  setLastIndexingColor: (color: MapColor) => void
   /** Change the scope; it applies at once. */
   setScope: (change: Partial<ScopeSettings>) => void
   /** Change the scope as it is typed: saved at once, applied after `SCOPE_APPLY_DELAY_MS`. */
@@ -169,6 +185,13 @@ export interface IndexingViewerState extends IndexingViewerSettings {
   setPole: (change: Partial<PoleSettings>) => void
   /** Change the detector view's settings (each checked, as the others). */
   setDetector: (change: Partial<DetectorSettings>) => void
+  /** Change the strain colouring's settings (each checked, as the others). */
+  setStrain: (change: Partial<StrainSettings>) => void
+  /** Change a strain quantity's colorbar. */
+  setStrainColorbar: (
+    quantity: StrainQuantity,
+    colorbar: ColorbarSettings
+  ) => void
   /** Replace every setting (a copied link's); they apply at once. */
   applySettings: (settings: IndexingViewerSettings) => void
 }
@@ -182,6 +205,7 @@ export function settingsOf(
     map: state.map,
     pole: state.pole,
     detector: state.detector,
+    strain: state.strain,
   }
 }
 
@@ -200,6 +224,10 @@ export function createIndexingViewerStore(
       (set) => ({
         ...DEFAULT_SETTINGS,
         appliedScope: DEFAULT_SETTINGS.scope,
+        lastIndexingColor: MapColor.cubic_ipf,
+        setLastIndexingColor: (lastIndexingColor) => {
+          set({ lastIndexingColor })
+        },
         setScope: (change) => {
           settle()
           set((state) => {
@@ -247,6 +275,19 @@ export function createIndexingViewerStore(
         setDetector: (change) => {
           set((state) => ({
             detector: readDetector({ ...state.detector, ...change }),
+          }))
+        },
+        setStrain: (change) => {
+          set((state) => ({
+            strain: readStrain({ ...state.strain, ...change }),
+          }))
+        },
+        setStrainColorbar: (quantity, colorbar) => {
+          set((state) => ({
+            strain: readStrain({
+              ...state.strain,
+              colorbars: { ...state.strain.colorbars, [quantity]: colorbar },
+            }),
           }))
         },
         applySettings: (settings) => {

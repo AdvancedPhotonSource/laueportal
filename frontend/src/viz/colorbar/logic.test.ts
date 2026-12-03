@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import { countBelow, distributionOf, quantile } from "../color/distribution"
 import { normalizer } from "../color/scale"
 import {
+  appliedScale,
+  appliedSettings,
   autoRange,
   axisDomain,
   axisTicks,
@@ -98,6 +100,42 @@ describe("colorbar", () => {
       100, 300,
     ])
     expect(resolveRange({ ...log, min: 5, max: 300 }, counts)).toEqual([5, 300])
+    // Symmetric automatic range centres on 0; manual ranges stay as given.
+    const negOnly = distributionOf(Float64Array.from([-0.15, -0.05, -0.005]))
+    expect(resolveRange(colorbarSettings("minmax"), negOnly, true)).toEqual([
+      -0.15, 0.15,
+    ])
+    expect(
+      resolveRange({ ...manual, min: -0.1, max: -0.01 }, negOnly, true)
+    ).toEqual([-0.1, -0.01])
+  })
+
+  it("resolves a symmetric (signed) range on the linear scale, whatever scale is stored", () => {
+    const mixed = distributionOf(Float64Array.from([-0.15, -0.05, 0.02, 0.1]))
+    const negOnly = distributionOf(Float64Array.from([-3, -2, -1]))
+    for (const scale of ["log", "sqrt", "gamma"] as const) {
+      const stored = { ...colorbarSettings("minmax"), scale, gamma: 2 }
+      expect(appliedScale(scale, true)).toBe("linear")
+      expect(appliedScale(scale, false)).toBe(scale)
+      expect(appliedSettings(stored, true)).toEqual({
+        ...stored,
+        scale: "linear",
+      })
+      expect(appliedSettings(stored, false)).toBe(stored)
+      // Centred on 0 as on the linear scale: log does not drop the negative values.
+      expect(resolveRange(stored, mixed, true)).toEqual([-0.15, 0.15])
+      expect(resolveRange(stored, negOnly, true)).toEqual([-3, 3])
+      // The colours put 0 at the palette's middle.
+      const f = normalizer(-3, 3, {
+        kind: appliedScale(scale, true),
+        gamma: 2,
+      })
+      expect(f(0)).toBeCloseTo(0.5, 12)
+    }
+    // Without `symmetric`, log keeps its positive start.
+    expect(
+      resolveRange({ ...colorbarSettings("minmax"), scale: "log" }, mixed)
+    ).toEqual([0.02, 0.1])
   })
 
   it("fits the bar's axis around the range, within the data and the range, or shows both", () => {

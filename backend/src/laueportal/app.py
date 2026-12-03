@@ -61,6 +61,8 @@ from laueportal.reconstruction.viewer import COMPUTATIONS_AT_ONCE, FRAMES_AT_ONC
 from laueportal.scans import api as scans_api
 from laueportal.science.cache import DatasetCache
 from laueportal.science.recon import MIB, ProductCache
+from laueportal.strain import api as strain_api
+from laueportal.strain.service import STRAIN_AT_ONCE
 from laueportal.system import api as system_api
 from laueportal.system.remote_status import RemoteStatus
 
@@ -102,6 +104,7 @@ def _routers() -> list[APIRouter]:
         jobs_api.router,
         files_api.router,
         calibration_api.router,
+        strain_api.router,
     ]
 
 
@@ -326,6 +329,7 @@ def create_app(settings: Settings) -> FastAPI:
     # the folder reads' turns: the file browser, the forms' file helpers, a run's validation and creation (core.api)
     app.state.folder_reads = CapacityLimiter(FOLDER_READS_AT_ONCE)
     app.state.calibrations = CapacityLimiter(CALIBRATIONS_AT_ONCE)  # the Calibration page's computations
+    app.state.strain_reads = CapacityLimiter(STRAIN_AT_ONCE)  # strain maps, fits and Refine 1 (strain.api)
     # the Live page's (jobs.live_session): the DAQ list's one shared answer (no DM call until one is asked for), and
     # Start's one lock across the one-session check, the creations and the queueing (the api is one process)
     app.state.daq_list = DaqList(settings.live)

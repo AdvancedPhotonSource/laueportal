@@ -1,13 +1,14 @@
 // Test data for the indexing viewer: a run (its job and stored parameters), its artifact and its
 // summary, as the API sends them; and the viewer store's reset.
-import type {
-  IndexingArtifact,
-  IndexingResultsSummary,
-  IndexingRunDetail,
-  IndexingRunPage,
-  LaueGoParameters,
-  PatternDetails,
-  PointDetails,
+import {
+  MapColor,
+  type IndexingArtifact,
+  type IndexingResultsSummary,
+  type IndexingRunDetail,
+  type IndexingRunPage,
+  type LaueGoParameters,
+  type PatternDetails,
+  type PointDetails,
 } from "@/api"
 import {
   DEFAULT_SETTINGS,
@@ -20,6 +21,7 @@ import {
  */
 export function resetIndexingViewerStore() {
   useIndexingViewerStore.getState().applySettings(DEFAULT_SETTINGS)
+  useIndexingViewerStore.getState().setLastIndexingColor(MapColor.cubic_ipf)
   localStorage.clear()
 }
 

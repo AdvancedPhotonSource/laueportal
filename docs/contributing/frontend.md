@@ -87,7 +87,7 @@ Server data comes only from the Orval hooks re-exported by `src/api/index.ts`.
   (`src/features/indexing/viewer-store.ts`, `useIndexingViewerStore`) has one slice per tab: add a field to
   `IndexingViewerSettings`, its default to `DEFAULT_SETTINGS`, its checks to `readSettings` (stored and linked values
   pass through it), and its actions; "Copy link to this view" packs every slice (`settingsOf`). The slices beyond the
-  scope (`map`, `pole`, `detector`) have their shapes, defaults and readers in `viewer-slices.ts`; the pole's
+  scope (`map`, `pole`, `detector`, `strain`) have their shapes, defaults and readers in `viewer-slices.ts`; the pole's
   `reference` (the colour centre and the reference pattern, null for a centre placed with the "Set color center" tool;
   an earlier flat step and pattern index still read) and the Rodrigues reference step name their run (`poleReferenceOf`,
   `rodriguesStepOf`), since the store is shared by every run. A typed number that changes a request uses `NumberField`
@@ -352,8 +352,11 @@ with the script; its focus ring made the opaque one).
   3D map's, through a `CameraFeed`: `createCameraFeed`, `useCameraFeed`, so a turn re-renders only the follower);
 - the Color Map's filter steps and clip (`src/features/indexing/map-filter.ts`, pure functions) run in the browser on
   the map product and the map fields product (`useMapFields`, `GET …/map/fields`: the same records in the same order,
-  checked with `fieldsMatch`; fetched only while a step exists or the Clip & Filter tab is open). They give each
-  record a keep flag; both views take it as `filter` (`PointFilter`: "dim" draws the others faint under the kept
+  checked with `fieldsMatch`; fetched only while a step exists or the Clip & Filter tab is open), merged
+  (`mergeMapFields`) with a ready strain run's fields (`useStrainFields`, `GET /strain-runs/{id}/fields` in the chosen
+  frame, joined by step and pattern with `joinStrainFieldsToMap`, strain in ×10⁻³; read and joined only while a `strain:…` step
+  is on or the Clip & Filter tab is open, `strainFieldsWanted`; the run is `resolveStrainRuns`'s `filterRun`). They
+  give each record a keep flag (`complete` false while a step that is on has no values: Use as selection is then off); both views take it as `filter` (`PointFilter`: "dim" draws the others faint under the kept
   ones, in a lower layer in 3D, so they never hide them; "hide" drops them, and the 3D camera's bounds stay every
   drawn point's), the 3D view the clip's `plane` and the 2D view its `guides`;
 - no Plotly.

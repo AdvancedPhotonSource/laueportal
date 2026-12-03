@@ -124,7 +124,7 @@ def run(kind: str, key: int, settings: Settings, *, cores: int | None = None) ->
             from laueportal.jobs.executor import execute_run
             from laueportal.jobs.queue import RunPolicy
 
-            policy = RunPolicy.from_settings(settings.execution)
+            policy = RunPolicy.from_settings(settings.execution, settings.strain)
             if not _live(engine, key):
                 _timeout(policy.job_timeout_seconds)
             execute_run(key, engine=engine, policy=policy, shutdown=STOP, live_settings=settings.live, cores=cores)

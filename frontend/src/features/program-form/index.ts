@@ -49,6 +49,7 @@ export type { ProgramCarry } from "./CreateRunPage"
 export type { SourceKind, SourceOption } from "./source-search"
 export { srangeCount } from "./srange"
 export { useRunSubmission, useSubmission } from "./use-run-submission"
+export { newKey } from "./use-submit-run"
 export { useProgramPrefill } from "./use-program-prefill"
 export type {
   CreateOptions,

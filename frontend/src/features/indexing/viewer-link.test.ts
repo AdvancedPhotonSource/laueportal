@@ -15,6 +15,13 @@ const SETTINGS: IndexingViewerSettings = {
     colormap: "inferno",
     colorbar: { auto: null, min: 5, max: 900, scale: "sqrt", gamma: 2 },
   },
+  strain: {
+    quantity: "exy",
+    frame: "crystal",
+    colorbars: {
+      exy: { auto: null, min: -2, max: 2, scale: "linear", gamma: 1 },
+    },
+  },
 }
 
 describe("a link to an indexing view", () => {
@@ -32,6 +39,8 @@ describe("a link to an indexing view", () => {
         view: "3d",
         hkl: "110",
         point: undefined,
+        pattern: undefined,
+        strain: undefined,
         link: undefined,
       },
       settings: SETTINGS,
@@ -39,6 +48,21 @@ describe("a link to an indexing view", () => {
     expect(viewLinkUrl("http://host/indexing/1?tab=map", packed)).toBe(
       `http://host/indexing/1?link=${packed}`
     )
+  })
+
+  it("opens the Strain colour on its run and the point's pattern", async () => {
+    const packed = await packIndexingView(
+      { tab: "map", color: "strain", strain: 2, point: 1, pattern: 1 },
+      SETTINGS
+    )
+    const opened = await openIndexingView(packed)
+    expect(opened.kind === "apply" && opened.search).toMatchObject({
+      tab: "map",
+      color: "strain",
+      strain: 2,
+      point: 1,
+      pattern: 1,
+    })
   })
 
   it("keeps the 3D axes of a link copied while the motors' X, Y, Z were the default", async () => {

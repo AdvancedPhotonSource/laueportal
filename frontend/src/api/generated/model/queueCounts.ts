@@ -18,4 +18,8 @@ export interface QueueCounts {
   queued_runs: number;
   /** Running local runs (live runs too) and running conversions. */
   running: number;
+  /** The worker's strain slots (one, beside its one batch slot). */
+  strain_slots: number;
+  /** The worker's strain slot in use: its Running strain run. */
+  strain_slots_in_use: number;
 }

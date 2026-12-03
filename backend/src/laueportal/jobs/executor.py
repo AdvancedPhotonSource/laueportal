@@ -46,7 +46,13 @@ from laueportal.files.inputs import normalize_optional_integer_range
 from laueportal.jobs import state
 from laueportal.jobs.arrivals import Arrival, ArrivalReader, seal
 from laueportal.jobs.catalog import CatalogThread, start_catalog
-from laueportal.jobs.contract import RunOutcome, RunRequest, get_compute_function, get_live_compute_function
+from laueportal.jobs.contract import (
+    STRAIN_KIND,
+    RunOutcome,
+    RunRequest,
+    get_compute_function,
+    get_live_compute_function,
+)
 from laueportal.jobs.follower import FollowerThread, start_follower
 from laueportal.jobs.lifecycle import (
     SHUTDOWN_SIGNAL,
@@ -280,6 +286,8 @@ def _display_id(job: Job) -> str:
         return f"Indexing I{job.indexing_run.id}"
     if job.reconstruction_run is not None:
         return f"Reconstruction R{job.reconstruction_run.id}"
+    if job.strain_run is not None:
+        return f"Strain S{job.strain_run.strain_id}"
     return f"Job {job.job_id}"
 
 
@@ -339,15 +347,16 @@ def _start(
             state.record_failure(job, f"Run setup failed: {failure}")
         raise RunSetupError(f"job {job_id}: {failure}")
     assert manifest_path is not None and run_directory is not None
+    kind = str(document.get("kind"))
     request = RunRequest(
         job_id=job_id,
-        kind=str(document.get("kind")),
+        kind=kind,
         display_id=display_id,
         run_directory=run_directory,
         manifest_path=manifest_path,
         document=document,
         n_inputs=n_inputs,
-        workers=policy.workers,
+        workers=policy.strain_workers if kind == STRAIN_KIND else policy.workers,
         max_in_flight=policy.max_in_flight,
         reconstruction_workers=policy.reconstruction_workers,
         live=live,
@@ -510,7 +519,7 @@ def execute_run(
             return execute_run(
                 job_id,
                 engine=own_engine,
-                policy=policy or RunPolicy.from_settings(settings.execution),
+                policy=policy or RunPolicy.from_settings(settings.execution, settings.strain),
                 shutdown=shutdown,
                 live_settings=live_settings or settings.live,
                 cores=cores,
@@ -518,7 +527,8 @@ def execute_run(
         finally:
             own_engine.dispose()
     if policy is None:
-        policy = RunPolicy.from_settings(get_settings().execution)
+        settings = get_settings()
+        policy = RunPolicy.from_settings(settings.execution, settings.strain)
     request, skipped = _start(engine, job_id, policy, cores=cores)
     if request is None:
         logger.info("Skipping run %s: %s", job_id, skipped)

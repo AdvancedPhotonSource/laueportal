@@ -14,4 +14,5 @@ export type ArtifactViewer = typeof ArtifactViewer[keyof typeof ArtifactViewer];
 export const ArtifactViewer = {
   indexing_results: 'indexing_results',
   reconstruction: 'reconstruction',
+  strain: 'strain',
 } as const;

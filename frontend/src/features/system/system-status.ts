@@ -165,8 +165,8 @@ export function nextItemView(item: QueuedItem): NextItemView {
 }
 
 /**
- * The Queue card: the job table's counts, the live slots in use (of the worker's two) and the next items in
- * dispatch order; unknown when the database is down.
+ * The Queue card: the job table's counts, the live slots in use (of the worker's two), the strain slot in use
+ * (of its one) and the next items in dispatch order; unknown when the database is down.
  */
 export function queueView(status: SystemStatus): QueueView {
   if (status.queue === null) return { kind: "unknown" }
@@ -179,6 +179,10 @@ export function queueView(status: SystemStatus): QueueView {
       {
         label: "Live slots",
         value: `${String(status.queue.live_slots_in_use)}/${String(status.queue.live_slots)}`,
+      },
+      {
+        label: "Strain slots",
+        value: `${String(status.queue.strain_slots_in_use)}/${String(status.queue.strain_slots)}`,
       },
     ],
     next: (status.next_up ?? []).map(nextItemView),

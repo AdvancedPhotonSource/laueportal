@@ -10,6 +10,7 @@ import {
   useGetJob,
   useGetJobLog,
   type JobDetail,
+  type RunKind,
 } from "@/api"
 import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { ErrorState } from "@/components/ErrorState"
@@ -171,7 +172,13 @@ export function JobPage({ jobId }: { jobId: number }) {
   )
 }
 
-/** The job's run (`I12`, `R3`) and its scan, beside the heading. */
+const RUN_KIND_LABELS: Record<RunKind, string> = {
+  indexing: "Indexing",
+  reconstruction: "Reconstruction",
+  strain: "Strain",
+}
+
+/** The job's run (`I12`, `R3`, `S4`) and its scan, beside the heading. */
 function JobLinks({ job }: { job: JobDetail }) {
   if (!job.run && job.scan_number === null) return null
   return (
@@ -179,7 +186,7 @@ function JobLinks({ job }: { job: JobDetail }) {
       {job.run && (
         <span>
           <span className="text-muted-foreground">
-            {job.run.kind === "indexing" ? "Indexing" : "Reconstruction"}{" "}
+            {RUN_KIND_LABELS[job.run.kind]}{" "}
           </span>
           <RunLink run={job.run} />
         </span>

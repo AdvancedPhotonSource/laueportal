@@ -86,8 +86,9 @@ export const GetSystemStatusResponse = zod.object({
 }).describe('Where a remote run executes.'),zod.null()]).describe('The target and DM\'s state of a remote run; null for a local one.'),
   "run": zod.union([zod.object({
   "id": zod.int(),
-  "kind": zod.enum(['indexing', 'reconstruction']).describe('What a job runs: an indexing run (``I12``) or a reconstruction run (``R3``).'),
-  "label": zod.string().describe('``I`` (indexing) or ``R`` (reconstruction) and the run\'s ID.')
+  "indexing_id": zod.union([zod.int(),zod.null()]).optional().describe('A strain run\'s indexing run (``I<id>``), whose viewer shows the strain run; null for the other kinds.'),
+  "kind": zod.enum(['indexing', 'reconstruction', 'strain']).describe('What a job runs: an indexing run (``I12``), a reconstruction run (``R3``) or a strain run (``S4``).'),
+  "label": zod.string().describe('``I`` (indexing), ``R`` (reconstruction) or ``S`` (strain) and the run\'s ID.')
 }).describe('The run a job executes, for links and labels: kind, ID and label (``I12``, ``R3``).'),zod.null()]).describe('The indexing or reconstruction run the job executes (``I12``, ``R3``).'),
   "stale": zod.boolean().describe('A running local run whose heartbeat is missing or older than ``execution.stale_heartbeat_seconds``: the\nworker\'s reconciler (every ``execution.reconcile_seconds``) marks it interrupted once it finds no live job\nprocess. Always false for queued and remote runs.'),
   "status": zod.enum(['queued', 'running', 'finished', 'failed', 'cancelled']).describe('``queued`` or ``running``.'),
@@ -103,8 +104,9 @@ export const GetSystemStatusResponse = zod.object({
   "moved_to_front": zod.boolean(),
   "run": zod.union([zod.object({
   "id": zod.int(),
-  "kind": zod.enum(['indexing', 'reconstruction']).describe('What a job runs: an indexing run (``I12``) or a reconstruction run (``R3``).'),
-  "label": zod.string().describe('``I`` (indexing) or ``R`` (reconstruction) and the run\'s ID.')
+  "indexing_id": zod.union([zod.int(),zod.null()]).optional().describe('A strain run\'s indexing run (``I<id>``), whose viewer shows the strain run; null for the other kinds.'),
+  "kind": zod.enum(['indexing', 'reconstruction', 'strain']).describe('What a job runs: an indexing run (``I12``), a reconstruction run (``R3``) or a strain run (``S4``).'),
+  "label": zod.string().describe('``I`` (indexing), ``R`` (reconstruction) or ``S`` (strain) and the run\'s ID.')
 }).describe('The run a job executes, for links and labels: kind, ID and label (``I12``, ``R3``).'),zod.null()]).describe('The run (``I12``, ``R3``), or the indexing run a conversion converts; null for a job without a run row yet.')
 }).describe('A queued local run or conversion, as the dispatcher will take it (``jobs.order.queued_in_order``).')),zod.null()]).describe('The next five items the dispatcher takes, in its order: queued conversions first (oldest request first),\nthen the Queued local runs moved to the front (the newest move first), then the rest by creation. Null when the\ndatabase cannot be read.'),
   "queue": zod.union([zod.object({
@@ -112,7 +114,9 @@ export const GetSystemStatusResponse = zod.object({
   "live_slots_in_use": zod.int().describe('The worker\'s live slots in use: its Running live runs.'),
   "queued_conversions": zod.int(),
   "queued_runs": zod.int().describe('Queued local runs.'),
-  "running": zod.int().describe('Running local runs (live runs too) and running conversions.')
+  "running": zod.int().describe('Running local runs (live runs too) and running conversions.'),
+  "strain_slots": zod.int().describe('The worker\'s strain slots (one, beside its one batch slot).'),
+  "strain_slots_in_use": zod.int().describe('The worker\'s strain slot in use: its Running strain run.')
 }).describe('The worker\'s queue (the job table\'s local runs and the conversion table) and its live slots.'),zod.null()]).describe('Null when the database cannot be read.'),
   "version": zod.string().describe('The API\'s version.'),
   "worker": zod.union([zod.object({

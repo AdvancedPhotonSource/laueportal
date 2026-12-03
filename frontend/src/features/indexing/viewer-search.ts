@@ -1,5 +1,6 @@
-// The indexing viewer's URL: `tab`, `step`, `color`, `view` (`3d`; 2d is the default), `hkl` and
-// `point`, each only when it is not the default. Values arrive as strings (src/lib/search.ts); an
+// The indexing viewer's URL: `tab`, `step`, `color` (a map colour mode, or `strain`), `view` (`3d`; 2d is
+// the default), `hkl`, `point` with its `pattern`, and `strain` (the strain run shown), each only when
+// it is not the default. Values arrive as strings (src/lib/search.ts); an
 // invalid one falls back to the default silently. `link` carries "Copy link to this view"'s packed
 // state: applied once on open, then removed with replace.
 import { notFound } from "@tanstack/react-router"
@@ -14,6 +15,7 @@ export const INDEXING_TABS = [
   "detector",
   "peaks",
   "patterns",
+  "strain",
 ] as const
 export type IndexingTab = (typeof INDEXING_TABS)[number]
 
@@ -24,6 +26,7 @@ export const TAB_LABELS: Record<IndexingTab, string> = {
   detector: "Detector View",
   peaks: "Peaks",
   patterns: "Patterns",
+  strain: "Strain",
 }
 
 export function isIndexingTab(value: unknown): value is IndexingTab {
@@ -35,6 +38,17 @@ export type Hkl = readonly [number, number, number]
 
 export const DEFAULT_TAB = "params" satisfies IndexingTab
 export const DEFAULT_COLOR = MapColor.cubic_ipf
+
+/** The Color Map's colour: one of the indexing results' modes, or a strain run's quantity (`strain`). */
+export type MapColorMode = MapColor | "strain"
+export const STRAIN_COLOR = "strain" satisfies MapColorMode
+
+export function isMapColorMode(value: unknown): value is MapColorMode {
+  return (
+    value === STRAIN_COLOR ||
+    Object.values(MapColor).some((mode) => mode === value)
+  )
+}
 export const DEFAULT_VIEW_MODE: ViewMode = "2d"
 export const DEFAULT_HKL: Hkl = [1, 0, 0]
 
@@ -43,13 +57,17 @@ export interface IndexingSearch {
   tab?: Exclude<IndexingTab, "params">
   /** The detector's step; its default (the summary's first step with a pattern) is not written. */
   step?: number
-  color?: Exclude<MapColor, "cubic_ipf">
+  color?: Exclude<MapColorMode, "cubic_ipf">
   /** The map's 3D view (2D is the default). */
   view?: "3d"
   /** `h,k,l`, or three single digits (`110`) when every index has one. */
   hkl?: string
   /** The selected step (the map's click details). */
   point?: number
+  /** The selected step's pattern (the clicked record's, or the one chosen in the side panel). */
+  pattern?: number
+  /** The strain run `S<id>` shown (Color Map, Strain tab); the newest ready one when not given. */
+  strain?: number
   /** A packed "Copy link to this view" state, applied on open and then removed. */
   link?: string
 }
@@ -93,22 +111,21 @@ function sameHkl(a: Hkl, b: Hkl): boolean {
 export function validateIndexingSearch(
   search: Record<string, unknown>
 ): IndexingSearch {
-  const { tab, step, color, view, hkl, point, link } = search
+  const { tab, step, color, view, hkl, point, pattern, strain, link } = search
   const parsedHkl = parseHkl(hkl)
   return {
     tab: isIndexingTab(tab) && tab !== DEFAULT_TAB ? tab : undefined,
     step: index(step),
-    color:
-      Object.values(MapColor).some((mode) => mode === color) &&
-      color !== DEFAULT_COLOR
-        ? (color as Exclude<MapColor, "cubic_ipf">)
-        : undefined,
+    color: isMapColorMode(color) && color !== DEFAULT_COLOR ? color : undefined,
     view: view === "3d" ? view : undefined,
     hkl:
       parsedHkl && !sameHkl(parsedHkl, DEFAULT_HKL)
         ? formatHkl(parsedHkl)
         : undefined,
     point: index(point),
+    // A pattern belongs to its point.
+    pattern: index(point) === undefined ? undefined : index(pattern),
+    strain: index(strain),
     link: typeof link === "string" && link !== "" ? link : undefined,
   }
 }
@@ -117,10 +134,14 @@ export function validateIndexingSearch(
 export interface IndexingView {
   tab: IndexingTab
   step: number | undefined
-  color: MapColor
+  color: MapColorMode
   mode: ViewMode
   hkl: Hkl
   point: number | undefined
+  /** The point's pattern (undefined: the step's first). */
+  pattern: number | undefined
+  /** The strain run shown (undefined: the newest ready one). */
+  strain: number | undefined
 }
 
 export function viewOf(search: IndexingSearch): IndexingView {
@@ -131,11 +152,14 @@ export function viewOf(search: IndexingSearch): IndexingView {
     mode: search.view ?? DEFAULT_VIEW_MODE,
     hkl: parseHkl(search.hkl) ?? DEFAULT_HKL,
     point: search.point,
+    pattern: search.pattern,
+    strain: search.strain,
   }
 }
 
 /**
- * The search change for a change of the view (defaults leave the URL). `defaultStep` is the summary's
+ * The search change for a change of the view (defaults leave the URL; a change of `point` without a
+ * `pattern` drops the pattern). `defaultStep` is the summary's
  * default step: that step is not written.
  */
 export function searchPatch(
@@ -160,6 +184,10 @@ export function searchPatch(
         : formatHkl(change.hkl)
   }
   if ("point" in change) patch.point = change.point
+  // Another point (or none) drops the pattern unless the change gives one.
+  if ("pattern" in change) patch.pattern = change.pattern
+  else if ("point" in change) patch.pattern = undefined
+  if ("strain" in change) patch.strain = change.strain
   return patch
 }
 

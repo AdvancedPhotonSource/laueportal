@@ -139,12 +139,17 @@ export interface FilterResult {
   /** Kept after the clip too; null when the clip is off. */
   clipCount: number | null
   kept: number
+  /**
+   * Every step that is on applied: false while one's field has no values (its fields load, failed,
+   * or do not describe the map), so the kept records are not yet what the steps ask for.
+   */
+  complete: boolean
 }
 
 /**
  * The records the steps (in order) and then the clip keep. A step whose field the fields product
  * lacks, or every step while the fields do not match the map, applies to no record (its count is
- * null). The clip keeps the records within thickness / 2 of the plane (a slab) or on the side its
+ * null, and the result is not `complete`). The clip keeps the records within thickness / 2 of the plane (a slab) or on the side its
  * normal points to (a half-space), the others when inverted.
  */
 export function filterRecords(
@@ -188,7 +193,8 @@ export function filterRecords(
       }
     clipCount = alive
   }
-  return { keep, stepCounts, clipCount, kept: alive }
+  const complete = steps.every((step, i) => !step.on || stepCounts[i] !== null)
+  return { keep, stepCounts, clipCount, kept: alive, complete }
 }
 
 /** The kept records' distinct (step, pattern) pairs with a pattern: "Use as selection". */

@@ -16,7 +16,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from laueportal.core.db import begin_write
-from laueportal.core.settings import ExecutionSettings
+from laueportal.core.settings import ExecutionSettings, StrainSettings
 from laueportal.core.timeutil import utcnow
 from laueportal.indexing.models import IndexingRun
 from laueportal.jobs import state
@@ -53,7 +53,8 @@ class RunPolicy:
     when a Running job whose heartbeat stopped is reconciled as interrupted.
     ``workers`` bounds an indexing run's processes; ``reconstruction_workers``
     is the number of points a wire reconstruction computes at once, each with
-    ``execution.num_threads`` threads and its own stripe-buffer budget.
+    ``execution.num_threads`` threads and its own stripe-buffer budget; ``strain_workers`` (``[strain] workers``) is a
+    strain run's processes.
     """
 
     job_timeout_seconds: int = 24 * 3600
@@ -65,6 +66,7 @@ class RunPolicy:
     workers: int = 4
     max_in_flight: int | None = None
     reconstruction_workers: int = 1
+    strain_workers: int = 4
 
     def __post_init__(self) -> None:
         if self.job_timeout_seconds <= 0:
@@ -80,14 +82,21 @@ class RunPolicy:
             raise ValueError("workers must be positive")
         if self.reconstruction_workers <= 0:
             raise ValueError("reconstruction_workers must be positive")
+        if self.strain_workers <= 0:
+            raise ValueError("strain_workers must be positive")
         if self.max_in_flight is not None and self.max_in_flight < self.workers:
             raise ValueError("max_in_flight must be at least workers")
 
     @classmethod
-    def from_settings(cls, execution: ExecutionSettings) -> RunPolicy:
-        """The policy part of ``settings.execution`` (the compute knobs stay in the settings)."""
+    def from_settings(cls, execution: ExecutionSettings, strain: StrainSettings | None = None) -> RunPolicy:
+        """The policy part of ``settings.execution`` and ``settings.strain`` (the compute knobs stay in the
+        settings)."""
 
-        values: dict[str, Any] = {field.name: getattr(execution, field.name) for field in fields(cls)}
+        values: dict[str, Any] = {
+            field.name: getattr(execution, field.name) for field in fields(cls) if field.name != "strain_workers"
+        }
+        if strain is not None:
+            values["strain_workers"] = strain.workers
         return cls(**values)
 
 

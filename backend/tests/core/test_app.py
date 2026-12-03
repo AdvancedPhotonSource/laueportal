@@ -382,6 +382,20 @@ def test_openapi_contract_names(tmp_path: Path) -> None:
         "CalibrationSurface",
         "GeometryFolder",
         "GeometryFolderFile",
+        # strain runs: the form, its validation and Refine 1, a run, its map and a fit's details
+        "StrainParamsV1",
+        "StrainValidation",
+        "StrainRefineOneRequest",
+        "StrainArtifact",
+        "StrainArtifactState",
+        "StrainSummary",
+        "StrainJob",
+        "StrainRunItem",
+        "StrainRunList",
+        "StrainRunDetail",
+        "StrainMap",
+        "StrainPoint",
+        "StrainReflection",
     }
     assert schemas["Health"]["required"] == ["db", "worker", "version"]
     assert schemas["Health"]["properties"]["db"]["enum"] == ["ok", "error"]

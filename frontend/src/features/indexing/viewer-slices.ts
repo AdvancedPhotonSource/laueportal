@@ -1,4 +1,4 @@
-// The Color Map, Pole Figure and Detector View tabs' slices of the indexing viewer's store
+// The Color Map (with its strain colouring), Pole Figure and Detector View tabs' slices of the indexing viewer's store
 // (viewer-store.ts): their shapes, defaults and readers. A reader takes a stored or linked value
 // and checks each field, falling back to its default.
 import { MapColor, OrientationSymmetry, Palette } from "@/api"
@@ -14,6 +14,16 @@ import {
   type FrameColormap,
   type NonIndexedColor,
 } from "@/viz"
+import {
+  FRAME_LABELS,
+  isStrainQuantity,
+  quantityInfo,
+  STRAIN_FRAMES,
+  type StrainFrame,
+  type StrainQuantity,
+} from "./strain"
+
+export { FRAME_LABELS, STRAIN_FRAMES, type StrainFrame }
 
 /** The scalar colour modes: a palette and a range (the colorbar) rather than a colour per point. */
 export const SCALAR_MODES = [
@@ -24,7 +34,7 @@ export const SCALAR_MODES = [
 ] as const
 export type ScalarMode = (typeof SCALAR_MODES)[number]
 
-export function isScalarMode(color: MapColor): color is ScalarMode {
+export function isScalarMode(color: string): color is ScalarMode {
   return SCALAR_MODES.some((mode) => mode === color)
 }
 
@@ -131,7 +141,7 @@ export const FILTERED_STYLES = ["show", "dim", "hide"] as const
 export type FilteredStyleChoice = (typeof FILTERED_STYLES)[number]
 
 /** The right panel's tabs. */
-export const MAP_PANELS = ["filter", "cell"] as const
+export const MAP_PANELS = ["filter", "cell", "strain"] as const
 export type MapPanel = (typeof MAP_PANELS)[number]
 
 /** The Color Map tab's settings. The colour mode and 2D/3D are the URL's. */
@@ -156,7 +166,7 @@ export interface MapSettings {
   /** CSS px, 1 to 75. */
   markerSize: number
   nonIndexed: NonIndexedColor
-  /** The right panel (Clip & Filter, Crystal) is collapsed to its strip. */
+  /** The right panel (Clip & Filter, Crystal, Strain) is collapsed to its strip. */
   cellCollapsed: boolean
   /** The crystal view draws the beam's direction through the a, b, c origin. */
   cellBeam: boolean
@@ -194,18 +204,23 @@ export interface PoleReference {
   previousColor: RestorableColor
 }
 
-/** The colour modes a clicked pole can return to: all but the two the pole itself sets. */
-export type RestorableColor = Exclude<
-  MapColor,
-  typeof MapColor.misorientation | typeof MapColor.pole_hsv
->
+/**
+ * The colours a clicked pole can return to: all but the two modes the pole itself sets, strain
+ * included (`MapColorMode`).
+ */
+export type RestorableColor =
+  | Exclude<MapColor, typeof MapColor.misorientation | typeof MapColor.pole_hsv>
+  | "strain"
 
 export function isRestorableColor(value: unknown): value is RestorableColor {
-  return Object.values(MapColor).some(
-    (color) =>
-      color === value &&
-      color !== MapColor.misorientation &&
-      color !== MapColor.pole_hsv
+  return (
+    value === "strain" ||
+    Object.values(MapColor).some(
+      (color) =>
+        color === value &&
+        color !== MapColor.misorientation &&
+        color !== MapColor.pole_hsv
+    )
   )
 }
 
@@ -551,5 +566,55 @@ export function readDetector(value: unknown): DetectorSettings {
     colormap: oneOf(FRAME_COLORMAPS, v.colormap, DEFAULT_DETECTOR.colormap),
     colorbar: readColorbarSettings(v.colorbar, FRAME_AUTO_RANGE),
     opacity: isOpacity(v.opacity) ? v.opacity : DEFAULT_DETECTOR.opacity,
+  }
+}
+
+/**
+ * The Color Map's strain colouring. Its run is the URL's (`strain`); 2D/3D, the axes, the marker
+ * and Clip & Filter are the map's.
+ */
+export interface StrainSettings {
+  quantity: StrainQuantity
+  /** A tensor component's frame, also the fit details' tensor. */
+  frame: StrainFrame
+  /** Per quantity, once its colorbar was changed (else `strainColorbar`'s default). */
+  colorbars: Partial<Record<StrainQuantity, ColorbarSettings>>
+}
+
+export const DEFAULT_STRAIN: StrainSettings = {
+  quantity: "von_mises",
+  frame: "beamline",
+  colorbars: {},
+}
+
+/** A quantity's colorbar: as changed, or its automatic default. */
+export function strainColorbar(
+  settings: StrainSettings,
+  quantity: StrainQuantity
+): ColorbarSettings {
+  return (
+    settings.colorbars[quantity] ??
+    colorbarSettings(quantityInfo(quantity).defaultAuto)
+  )
+}
+
+export function readStrain(value: unknown): StrainSettings {
+  const v = record(value)
+  const stored = record(v.colorbars)
+  const colorbars: Partial<Record<StrainQuantity, ColorbarSettings>> = {}
+  for (const [quantity, colorbar] of Object.entries(stored)) {
+    if (isStrainQuantity(quantity)) {
+      colorbars[quantity] = readColorbarSettings(
+        colorbar,
+        quantityInfo(quantity).defaultAuto
+      )
+    }
+  }
+  return {
+    quantity: isStrainQuantity(v.quantity)
+      ? v.quantity
+      : DEFAULT_STRAIN.quantity,
+    frame: oneOf(STRAIN_FRAMES, v.frame, DEFAULT_STRAIN.frame),
+    colorbars,
   }
 }

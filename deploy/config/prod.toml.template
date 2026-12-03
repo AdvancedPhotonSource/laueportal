@@ -72,6 +72,9 @@ runs = "{{RUNS_ROOT}}"                  # the runs root, so new runs' outputs ar
 geometry_dir = ""                       # the shared folder of geoN_*.xml files, inside a file root and writable by
                                         # the API; "" = the page calibrates but cannot save
 
+[strain]                                # strain runs (S<id>), one at a time in the worker's strain slot
+workers = 4                             # the worker processes a strain run fits its patterns in
+
 [beamline]
 name = "34ID-E"
 scan_log_namespace = "http://sector34.xray.aps.anl.gov/34ide/scanLog"

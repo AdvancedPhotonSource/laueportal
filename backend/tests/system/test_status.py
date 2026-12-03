@@ -126,7 +126,7 @@ def test_status_reports_the_active_runs(tmp_path: Path) -> None:
     assert 9 <= live.pop("heartbeat_age_seconds") < 120
     assert live == {
         "job_id": live_job,
-        "run": {"kind": "indexing", "id": live_run, "label": f"I{live_run}"},
+        "run": {"kind": "indexing", "id": live_run, "label": f"I{live_run}", "indexing_id": None},
         "status": "running",
         "phase": "running",
         "n_inputs": 10,
@@ -140,7 +140,7 @@ def test_status_reports_the_active_runs(tmp_path: Path) -> None:
 
     silent_job, silent_run = ids["silent"]
     silent = runs[silent_job]
-    assert silent["run"] == {"kind": "reconstruction", "id": silent_run, "label": f"R{silent_run}"}
+    assert silent["run"] == {"kind": "reconstruction", "id": silent_run, "label": f"R{silent_run}", "indexing_id": None}
     assert silent["heartbeat_age_seconds"] > STALE_AFTER
     assert (silent["status"], silent["stale"], silent["stop_requested"]) == ("running", True, True)
 
@@ -237,18 +237,20 @@ def test_status_counts_the_queue_and_lists_the_next_five_in_the_dispatchers_orde
         "queued_conversions": 1,
         "live_slots_in_use": 0,
         "live_slots": 2,
+        "strain_slots_in_use": 0,
+        "strain_slots": 1,
     }
     assert order[:5] == [("convert", converting), ("run", third), ("run", fourth), ("run", first), ("run", second)]
     assert len(order) == 6 and fifth not in [item["job_id"] for item in body["next_up"]]
 
     def run(job_id: int) -> dict[str, Any]:
-        return {"kind": "indexing", "id": runs[job_id], "label": f"I{runs[job_id]}"}
+        return {"kind": "indexing", "id": runs[job_id], "label": f"I{runs[job_id]}", "indexing_id": None}
 
     assert body["next_up"] == [
         {
             "kind": "conversion",
             "job_id": None,
-            "run": {"kind": "indexing", "id": converting, "label": f"I{converting}"},
+            "run": {"kind": "indexing", "id": converting, "label": f"I{converting}", "indexing_id": None},
             "moved_to_front": False,
         },
         {"kind": "run", "job_id": third, "run": run(third), "moved_to_front": True},
@@ -282,6 +284,8 @@ def test_status_counts_the_live_slots_in_use_and_lists_the_queued_live_runs_firs
         "queued_conversions": 1,
         "live_slots_in_use": 1,
         "live_slots": 2,
+        "strain_slots_in_use": 0,
+        "strain_slots": 1,
     }
     assert [(item["kind"], item["job_id"]) for item in body["next_up"]] == [
         ("run", follower_id),

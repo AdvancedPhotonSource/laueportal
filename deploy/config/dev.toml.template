@@ -61,6 +61,9 @@ runs = "{{WORKSPACE}}/runs"
 geometry_dir = "{{WORKSPACE}}/runs/inputs/geometries"   # the shared geometry folder: saved files; the newest starts
                                         # a calibration ("" = the page cannot save). Inside a file root.
 
+[strain]                                # strain runs (S<id>), one at a time in the worker's strain slot
+workers = 4                             # the worker processes a strain run fits its patterns in
+
 [beamline]
 name = "34ID-E"
 scan_log_namespace = "http://sector34.xray.aps.anl.gov/34ide/scanLog"

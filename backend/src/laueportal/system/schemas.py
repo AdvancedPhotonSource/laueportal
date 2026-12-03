@@ -73,6 +73,10 @@ class QueueCounts(_ApiModel):
     """The worker's live slots in use: its Running live runs."""
     live_slots: int
     """The worker's live slots (two, beside its one batch slot)."""
+    strain_slots_in_use: int
+    """The worker's strain slot in use: its Running strain run."""
+    strain_slots: int
+    """The worker's strain slots (one, beside its one batch slot)."""
 
 
 class QueuedItem(_ApiModel):

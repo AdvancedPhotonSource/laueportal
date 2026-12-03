@@ -32,11 +32,14 @@ import {
   getGetReconstructionFrameUrl,
   getGetReconstructionReferenceQueryKey,
   getGetReconstructionReferenceUrl,
+  getGetStrainFieldsQueryKey,
+  getGetStrainFieldsUrl,
 } from "./generated/endpoints"
 import type {
   GetIndexingMapFieldsParams,
   GetIndexingMapParams,
   GetIndexingPoleFigureParams,
+  GetStrainFieldsFrame,
   MapColor,
   OrientationSymmetry,
   Palette,
@@ -228,6 +231,41 @@ export function decodeMapFields(bytes: Uint8Array): MapFields {
   }
 }
 
+/**
+ * A strain run's filter fields (`GET /strain-runs/{id}/fields`): one entry per fit, in the file's
+ * row order, keyed by frame index (the map's step) and pattern rank, with a float64 column per field
+ * (`strain:…`; NaN: no value). Strain is dimensionless, residuals in degrees, as the API sends them;
+ * the tensor components are in `frame`.
+ */
+export interface StrainFields {
+  length: number
+  frameIndex: Int32Array
+  patternIndex: Int32Array
+  frame: GetStrainFieldsFrame
+  fields: MapField[]
+  values: Record<string, Float64Array>
+}
+
+/** The strain fields' Arrow stream as typed arrays, its frame and its field list. */
+export function decodeStrainFields(bytes: Uint8Array): StrainFields {
+  const table = tableFromIPC(bytes)
+  const { frame, fields } = metadata(table) as {
+    frame: GetStrainFieldsFrame
+    fields: MapField[]
+  }
+  const values: Record<string, Float64Array> = {}
+  for (const field of fields)
+    values[field.value] = typed(table, field.value, Float64Array)
+  return {
+    length: table.numRows,
+    frameIndex: typed(table, "frame_index", Int32Array),
+    patternIndex: typed(table, "pattern_index", Int32Array),
+    frame,
+    fields,
+    values,
+  }
+}
+
 /** The pole figure's Arrow stream as typed arrays and its metadata. */
 export function decodePoleFigureProduct(bytes: Uint8Array): PoleFigureProduct {
   const table = tableFromIPC(bytes)
@@ -304,6 +342,11 @@ function useProduct<T>(
     staleTime?: number
     /** Retries (a capped route's busy answers); none by default. */
     rule?: RetryRule
+    /** What shows while this key loads: given the previous key's data and key. */
+    placeholder?: (
+      previous: Tagged<T> | undefined,
+      previousKey: QueryKey | undefined
+    ) => Tagged<T> | undefined
   }
 ): UseQueryResult<T, ErrorType<unknown>> {
   const queryClient = useQueryClient()
@@ -323,6 +366,14 @@ function useProduct<T>(
     },
     select: (tagged: Tagged<T>) => tagged.product,
     enabled: options.enabled,
+    ...(options.placeholder
+      ? {
+          placeholderData: (
+            previous: Tagged<T> | undefined,
+            previousQuery: Query<Tagged<T>> | undefined
+          ) => options.placeholder?.(previous, previousQuery?.queryKey),
+        }
+      : {}),
     // A failed product is shown as stale at once: no silent retries.
     retry: false,
     ...options.rule,
@@ -425,6 +476,31 @@ export function useMapFields(
     getGetIndexingMapFieldsUrl(indexingId, params),
     decodeMapFields,
     { enabled: options.enabled ?? true }
+  )
+}
+
+/**
+ * A strain run's filter fields (`GET /strain-runs/{id}/fields`), decoded; `frame` is the tensor
+ * components'. A busy answer is retried. While another frame's fields load, the same run's previous
+ * ones show (`isPlaceholderData`; their `frame` says which); never another run's.
+ */
+export function useStrainFields(
+  strainId: number,
+  frame: GetStrainFieldsFrame,
+  options: { enabled?: boolean; rule?: RetryRule } = {}
+): UseQueryResult<StrainFields, ErrorType<unknown>> {
+  const params = { frame }
+  const [path] = getGetStrainFieldsQueryKey(strainId, params)
+  return useProduct(
+    [...getGetStrainFieldsQueryKey(strainId, params), "arrow"],
+    getGetStrainFieldsUrl(strainId, params),
+    decodeStrainFields,
+    {
+      enabled: options.enabled ?? true,
+      ...(options.rule ? { rule: options.rule } : {}),
+      placeholder: (previous, previousKey) =>
+        previousKey?.[0] === path ? previous : undefined,
+    }
   )
 }
 

@@ -883,7 +883,7 @@ def test_a_start_while_a_live_run_is_open_is_a_409_naming_it_and_creates_nothing
     assert body["type"] == "urn:laueportal:problem:live-session-open"
     assert body["open_run"] == {
         "job_id": 1,
-        "run": {"kind": "reconstruction", "id": 1, "label": "R1"},
+        "run": {"kind": "reconstruction", "id": 1, "label": "R1", "indexing_id": None},
         "status": "queued",
     }
     assert body["detail"].startswith("R1 (job 1) is Queued: one live session at a time")
@@ -1484,7 +1484,7 @@ def test_the_job_page_of_a_live_run_shows_its_source_arrivals_and_arrival_status
     assert wire_live["arrivals"] == 2
     assert (follower_live["source"], follower_live["follows"], follower_live["follows_job_id"]) == (
         "run",
-        {"kind": "reconstruction", "id": 1, "label": "R1"},
+        {"kind": "reconstruction", "id": 1, "label": "R1", "indexing_id": None},
         wire,
     )
     assert follower_live["arrival"] == {"state": "available", **waiting}

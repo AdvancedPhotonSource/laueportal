@@ -6,7 +6,7 @@
  */
 
 /**
- * What a job runs: an indexing run (``I12``) or a reconstruction run (``R3``).
+ * What a job runs: an indexing run (``I12``), a reconstruction run (``R3``) or a strain run (``S4``).
  */
 export type RunKind = typeof RunKind[keyof typeof RunKind];
 
@@ -14,4 +14,5 @@ export type RunKind = typeof RunKind[keyof typeof RunKind];
 export const RunKind = {
   indexing: 'indexing',
   reconstruction: 'reconstruction',
+  strain: 'strain',
 } as const;

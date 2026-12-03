@@ -111,6 +111,7 @@ allowed_importers = [
     "laueportal.indexing.laue_matching.compute",
     "laueportal.reconstruction.wire.compute",
     "laueportal.reconstruction.wire.live_compute",
+    "laueportal.strain.compute",
 ]
 
 [[tool.importlinter.contracts]]
@@ -204,6 +205,7 @@ source_modules = [
     "laueportal.files",
     "laueportal.system",
     "laueportal.calibration",
+    "laueportal.strain",
 ]
 # A domain's own api is skipped (it overlaps its package); the ones not written yet are ignored until they exist.
 forbidden_modules = [
@@ -214,6 +216,7 @@ forbidden_modules = [
     "laueportal.files.api",
     "laueportal.system.api",
     "laueportal.calibration.api",
+    "laueportal.strain.api",
 ]
 
 [[tool.importlinter.contracts]]

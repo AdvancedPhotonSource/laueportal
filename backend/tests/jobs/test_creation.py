@@ -133,7 +133,7 @@ def test_a_form_creates_one_run_and_queues_it(place, client, kind):
     run_id, job_id = answer["run"]["id"], answer["job_id"]
     assert answer == {
         "run": {"kind": "indexing" if kind == "lauego" else "reconstruction", "id": run_id,
-                "label": f"{LABELS[kind]}{run_id}"},
+                "label": f"{LABELS[kind]}{run_id}", "indexing_id": None},
         "job_id": job_id,
         "status": "queued",
         "target": "local",

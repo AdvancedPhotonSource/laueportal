@@ -1,4 +1,5 @@
-// Colormaps: the detector frames' nine and the map's scalar palettes, with the names the backend
+// Colormaps: the detector frames' nine, the map's scalar palettes and the diverging map of signed
+// values (the strain map's, centred on 0), with the names the backend
 // echoes (lower case; `_r` is the reverse). The tables are embedded as the stops of the Plotly
 // scales (viridis, plasma, inferno, magma and turbo are Plotly's samples of matplotlib's; `terrain`
 // is plotly.js's Earth, as the backend's Palette says), interpolated in RGB to 256 colours, so no
@@ -23,7 +24,11 @@ export type FrameColormap = (typeof FRAME_COLORMAPS)[number]
 export const MAP_PALETTES = Object.values(Palette)
 export type MapPalette = Palette
 
-export type ColormapName = FrameColormap | MapPalette
+/** The diverging maps of signed values: `rdbu_r` runs blue (negative) through white to red (positive). */
+export const DIVERGING_COLORMAPS = ["rdbu_r"] as const
+export type DivergingColormap = (typeof DIVERGING_COLORMAPS)[number]
+
+export type ColormapName = FrameColormap | MapPalette | DivergingColormap
 
 /** Names for menus. */
 export const COLORMAP_LABELS: Record<ColormapName, string> = {
@@ -38,6 +43,7 @@ export const COLORMAP_LABELS: Record<ColormapName, string> = {
   rainbow: "Rainbow",
   terrain: "Terrain",
   terrain_r: "Terrain reversed",
+  rdbu_r: "RdBu reversed",
 }
 
 type Base =
@@ -50,6 +56,7 @@ type Base =
   | "jet"
   | "rainbow"
   | "terrain"
+  | "rdbu"
 
 /** Evenly spaced stops as one hex string (6 digits a colour), or [position, hex] pairs. */
 const STOPS: Record<Base, string | readonly (readonly [number, string])[]> = {
@@ -73,6 +80,8 @@ const STOPS: Record<Base, string | readonly (readonly [number, string])[]> = {
     [0.6, "784614"],
     [1, "ffffff"],
   ],
+  // ColorBrewer's RdBu (11 classes): dark red through white (its middle stop) to dark blue.
+  rdbu: "67001fb2182bd6604df4a582fddbc7f7f7f7d1e5f092c5de4393c32166ac053061",
 }
 
 const SIZE = 256

@@ -193,8 +193,8 @@ def test_a_clone_copies_the_runs_form_values_mapped_to_the_form_and_resets_autho
     body = response.json()
     found, defaults = body["values"], programs.form_defaults(kind, settings)
 
-    assert body["clone_of"] == ({"kind": "indexing", "id": 1, "label": "I1"} if kind == "lauego" else
-                                {"kind": "reconstruction", "id": 1, "label": "R1"})  # fmt: skip
+    assert body["clone_of"] == ({"kind": "indexing", "id": 1, "label": "I1", "indexing_id": None} if kind == "lauego" else
+                                {"kind": "reconstruction", "id": 1, "label": "R1", "indexing_id": None})  # fmt: skip
     assert found["output_path_template"] == programs.output_path_template(
         kind, settings, scan_number=1, reconstruction_id=1 if kind == "lauego" else None
     )

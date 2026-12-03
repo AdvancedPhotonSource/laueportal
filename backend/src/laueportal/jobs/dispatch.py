@@ -16,8 +16,9 @@ conversion's (no job row). The worker's dispatcher thread (``Dispatcher``) runs 
    Running with that process; until then it is this dispatcher's (``running_items``), so the reconciler never
    finalizes it while it lives, and a worker that dies meanwhile leaves it to the reconciler's stale rule, which ends
    it the same way. Nothing else stops a live run: it has no time limit.
-2. **Count the slots**: one **batch slot** (local batch runs and conversions, one at a time) and two **live slots**
-   (``jobs.order.LIVE_SLOTS``; live runs, ``jobs.live``); neither kind takes the other's. A slot is busy while one of
+2. **Count the slots**: one **batch slot** (local batch runs and conversions, one at a time), one **strain slot**
+   (strain runs, ``jobs.order.STRAIN_SLOTS``) and two **live slots** (``jobs.order.LIVE_SLOTS``; live runs,
+   ``jobs.live``); no kind takes another's. A slot is busy while one of
    its own job processes of that kind is not reaped (one that exited is reaped, and its group swept, by the next cycle's
    first step, so a slot's job processes never overlap), or while a Running local job or a running conversion of that
    kind records a job process that is alive on this host (``recorded_job_processes``, ``recorded_process_alive``: its
@@ -26,23 +27,24 @@ conversion's (no job row). The worker's dispatcher thread (``Dispatcher``) runs 
 3. **With no live run open** (Queued or Running, ``jobs.live.open_live_runs``), take the next batch item
    (``next_item``, on ``jobs.order``'s queries, which the status page shares) while the batch slot is free: the
    queued conversions, oldest request first; then the Queued local batch jobs moved to the front
-   (``moved_to_front_at``), the newest move first; then the rest by ``job_id``. Remote runs are never the
-   dispatcher's (the remote poller's).
-4. **With a live run open**, no batch item is claimed (they wait, in order; the claim checks it in its own transaction,
-   so a live run queued while a batch item is being claimed holds it or finds it claimed). The batch slot's item is
-   stopped (``_hold_batch``): a run gets the stop flag with the reason "stopped for a live run" (``STOPPED_FOR_LIVE``,
-   ``state.request_cancellation``) and drains, ending Cancelled (re-run by Clone); a conversion, which
-   cannot stop part way, is killed at once. A run still alive ``live.batch_stop_seconds`` after its stop flag is killed
-   too. The dispatcher kills a job process's group only while it is the recorded or its own one, waits for it to be gone
-   and only then ends its item (``end_stopped_for_live``: the run Cancelled, the conversion ``failed``, each with that
-   message, only while still as claimed); until then the item counts as this worker's running one (``running_items``),
-   so the reconciler leaves it alone, and a write that fails is tried again at the next cycle. Once the batch slot's
-   process has exited and been reaped (a cycle that killed it reaps it at once), the Queued live runs are claimed into
-   the free live slots, by ``job_id``, each with its **cores** (``live_cores``: ``floor(cpu_count × live.cpu_share)``,
-   at least 1, shared; with another live run open the wire run takes ``round(share × live.wire_share)`` and the LaueGo
-   run the rest, each at least 1; a run alone takes the whole share), passed to its job process (``--cores``; the live
-   compute sizes its pools from ``RunRequest.cores``). The batch path's cores are unchanged (``execution.workers``,
-   ``reconstruction_workers``).
+   (``moved_to_front_at``), the newest move first; then the rest by ``job_id``. In the same cycle, take the next
+   Queued strain run (``next_strain``, the same order) while the strain slot is free: a strain run and a batch item
+   run at once. Remote runs are never the dispatcher's (the remote poller's).
+4. **With a live run open**, no batch item or strain run is claimed (they wait, in order; the claim checks it in its own
+   transaction, so a live run queued while one is being claimed holds it or finds it claimed). The batch slot's item and
+   the strain slot's run are stopped (``_hold_batch``): a run gets the stop flag with the reason "stopped for a live
+   run" (``STOPPED_FOR_LIVE``, ``state.request_cancellation``) and drains, ending Cancelled (re-run by Clone); a
+   conversion, which cannot stop part way, is killed at once. A run still alive ``live.batch_stop_seconds`` after its
+   stop flag is killed too. The dispatcher kills a job process's group only while it is the recorded or its own one,
+   waits for it to be gone and only then ends its item (``end_stopped_for_live``: the run Cancelled, the conversion
+   ``failed``, each with that message, only while still as claimed); until then the item counts as this worker's running
+   one (``running_items``), so the reconciler leaves it alone, and a write that fails is tried again at the next cycle.
+   Once the batch and strain slots' processes have exited and been reaped (a cycle that killed one reaps it at once),
+   the Queued live runs are claimed into the free live slots, by ``job_id``, each with its **cores** (``live_cores``:
+   ``floor(cpu_count × live.cpu_share)``, at least 1, shared; with another live run open the wire run takes
+   ``round(share × live.wire_share)`` and the LaueGo run the rest, each at least 1; a run alone takes the whole share),
+   passed to its job process (``--cores``; the live compute sizes its pools from ``RunRequest.cores``). The batch path's
+   cores are unchanged (``execution.workers``, ``reconstruction_workers``).
 5. **Claim** an item atomically (``claim_run``, moved from the executor's start: one ``begin_write`` transaction,
    Queued → Running only while it is still Queued, or Cancelled when its stop flag is set; ``claim_conversion``:
    ``queued`` → ``running``), start its **job process** (``start_job_process``: ``python -m laueportal.jobs.process
@@ -102,11 +104,14 @@ from laueportal.jobs.order import (
     CONVERT,
     LIVE_SLOTS,
     RUN,
+    STRAIN_SLOTS,
     Kind,
     local_jobs,
     queued_batch_runs,
     queued_conversions,
     queued_live_runs,
+    queued_strain_runs,
+    strain_marker,
 )
 from laueportal.jobs.order import queued_in_order as queued_in_order
 from laueportal.jobs.state import JobStatus, RunPhase
@@ -158,8 +163,10 @@ class RecordedProcess:
     kind: Kind
     key: int
     live: bool
-    """A live run's (a live slot); else the batch slot's (a batch run or a conversion)."""
+    """A live run's (a live slot); else the batch slot's (a batch run or a conversion) or the strain slot's."""
     record: ProcessRecord
+    strain: bool = False
+    """A strain run's (the strain slot)."""
 
     @property
     def pid(self) -> int:
@@ -172,9 +179,10 @@ def _record_of(row: Job | Conversion) -> ProcessRecord:
 
 def recorded_job_processes(session: Session) -> list[RecordedProcess]:
     """The live job processes the rows record on this host, each with its slot's kind: a Running local job's (a live
-    run's by its queue identity, ``jobs.live.live_marker``) and a running conversion's."""
+    run's by its queue identity, ``jobs.live.live_marker``; a strain run's by its row, ``jobs.order.strain_marker``)
+    and a running conversion's."""
     jobs = session.execute(
-        select(Job, live_marker()).where(
+        select(Job, live_marker(), strain_marker()).where(
             Job.status == int(JobStatus.RUNNING), Job.process_pid.is_not(None), local_jobs()
         )
     ).all()
@@ -182,7 +190,9 @@ def recorded_job_processes(session: Session) -> list[RecordedProcess]:
         select(Conversion).where(Conversion.status == CONVERSION_RUNNING, Conversion.process_pid.is_not(None))
     ).all()
     recorded = [
-        RecordedProcess(RUN, job.job_id, bool(live), _record_of(job)) for job, live in jobs if _alive_recorded(job)
+        RecordedProcess(RUN, job.job_id, bool(live), _record_of(job), strain=bool(strain))
+        for job, live, strain in jobs
+        if _alive_recorded(job)
     ]
     recorded += [
         RecordedProcess(CONVERT, row.indexing_id, False, _record_of(row)) for row in conversions if _alive_recorded(row)
@@ -209,6 +219,11 @@ def next_item(session: Session) -> tuple[Kind, int] | None:
         return CONVERT, conversion
     job_id = session.scalar(queued_batch_runs().limit(1))
     return None if job_id is None else (RUN, job_id)
+
+
+def next_strain(session: Session) -> int | None:
+    """The strain slot's next Queued strain run (its job ID), or None."""
+    return session.scalar(queued_strain_runs().limit(1))
 
 
 def next_live(session: Session) -> int | None:
@@ -510,7 +525,9 @@ class Child:
     delayed: bool = False
     """Its record failed on a database error at least once (logged once); each cycle tries again."""
     live: bool = False
-    """A live run's (a live slot); else the batch slot's."""
+    """A live run's (a live slot); else the batch slot's or the strain slot's."""
+    strain: bool = False
+    """A strain run's (the strain slot)."""
     cores: int | None = None
     """A live run's cores (``live_cores``); None for a batch item."""
 
@@ -531,7 +548,7 @@ class DispatchPolicy:
 
 @dataclass
 class _Occupant:
-    """The batch slot's item while a live run is open: this dispatcher's child, or a recorded orphan."""
+    """The batch or strain slot's item while a live run is open: this dispatcher's child, or a recorded orphan."""
 
     kind: Kind
     key: int
@@ -674,17 +691,19 @@ class Dispatcher:
         with Session(self.engine) as session:
             return [process for process in recorded_job_processes(session) if process.pid not in self.children]
 
-    def _batch_occupants(self, orphans: list[RecordedProcess]) -> list[_Occupant]:
-        """The batch slot's job processes: this dispatcher's batch children until they are reaped (one that exited is
-        reaped, and its group swept, by the next cycle's first step, before the slot takes anything: a slot's job
-        processes never overlap), and the rows' batch orphans."""
+    def _batch_occupants(self, orphans: list[RecordedProcess], *, strain: bool = False) -> list[_Occupant]:
+        """The batch slot's job processes (``strain``: the strain slot's): this dispatcher's children of that slot
+        until they are reaped (one that exited is reaped, and its group swept, by the next cycle's first step, before
+        the slot takes anything: a slot's job processes never overlap), and the rows' orphans of that slot."""
         own = [
-            _Occupant(child.kind, child.key, pid, child=child) for pid, child in self.children.items() if not child.live
+            _Occupant(child.kind, child.key, pid, child=child)
+            for pid, child in self.children.items()
+            if not child.live and child.strain == strain
         ]
         return own + [
             _Occupant(orphan.kind, orphan.key, orphan.pid, record=orphan.record)
             for orphan in orphans
-            if not orphan.live
+            if not orphan.live and orphan.strain == strain
         ]
 
     def _live_in_use(self, orphans: list[RecordedProcess]) -> int:
@@ -694,6 +713,9 @@ class Dispatcher:
 
     def batch_slot_free(self) -> bool:
         return not self._batch_occupants(self.orphans())
+
+    def strain_slot_free(self) -> bool:
+        return not self._batch_occupants(self.orphans(), strain=True)
 
     def live_slots_free(self) -> int:
         return max(0, LIVE_SLOTS - self._live_in_use(self.orphans()))
@@ -705,7 +727,7 @@ class Dispatcher:
             if self.children or self.held or self.orphans():
                 return False
             with Session(self.engine) as session:
-                return next_item(session) is None and next_live(session) is None
+                return next_item(session) is None and next_live(session) is None and next_strain(session) is None
 
     # -- steps 3 to 5
 
@@ -715,14 +737,17 @@ class Dispatcher:
         with Session(self.engine) as session:
             live_open = _live_open(session)
         batch = self._batch_occupants(orphans)
+        strain = self._batch_occupants(orphans, strain=True)
         if not live_open:
-            return None if batch else self._dispatch_one()
-        if batch:
-            self._hold_batch(batch)
+            started = None if batch else self._dispatch_one()
+            strain_started = None if len(strain) >= STRAIN_SLOTS else self._dispatch_strain()
+            return started or strain_started
+        if batch or strain:
+            self._hold_batch(batch + strain)
             self.reap()  # what its kills ended is reaped (its group swept) now, as the next cycle's first step would
             orphans = self.orphans()
-            if self._batch_occupants(orphans):
-                return None  # the live runs start once the batch slot's process has exited and been reaped
+            if self._batch_occupants(orphans) or self._batch_occupants(orphans, strain=True):
+                return None  # the live runs start once both slots' processes have exited and been reaped
         return self._dispatch_live(LIVE_SLOTS - self._live_in_use(orphans))
 
     def _dispatch_one(self) -> Kind | None:
@@ -740,6 +765,19 @@ class Dispatcher:
                 return None
             item = following
         return None
+
+    def _dispatch_strain(self) -> Kind | None:
+        """Claim the next Queued strain run into the free strain slot (``next_strain``)."""
+        tried: set[int] = set()
+        while True:
+            with Session(self.engine) as session:
+                key = next_strain(session)
+            if key is None or key in tried:
+                return None
+            tried.add(key)
+            if claim_run(self.engine, key):  # else lost it (a stop) or held: the next one
+                self._launch(RUN, key, strain=True)
+                return RUN
 
     def _dispatch_live(self, free: int) -> Kind | None:
         """Claim the Queued live runs into the ``free`` live slots, by ``job_id``, each with its cores."""
@@ -771,8 +809,8 @@ class Dispatcher:
     # -- step 4: the batch slot's item stopped for a live run
 
     def _hold_batch(self, batch: list[_Occupant]) -> None:
-        """Stop the batch slot's item for an open live run: a run's stop flag ("stopped for a live run"), its job
-        process killed ``live.batch_stop_seconds`` later; a conversion killed at once."""
+        """Stop the batch and strain slots' items for an open live run: a run's stop flag ("stopped for a live run"),
+        its job process killed ``live.batch_stop_seconds`` later; a conversion killed at once."""
         now = time.monotonic()
         for occupant in batch:
             item = (occupant.kind, occupant.key)
@@ -873,7 +911,9 @@ class Dispatcher:
             return None
         return _Occupant(RUN, key, record.pid, record=record)
 
-    def _launch(self, kind: Kind, key: int, *, live: bool = False, cores: int | None = None) -> None:
+    def _launch(
+        self, kind: Kind, key: int, *, live: bool = False, cores: int | None = None, strain: bool = False
+    ) -> None:
         timeout = self.policy.job_timeout_seconds if kind == RUN else self.policy.conversion_timeout_seconds
         if live:
             timeout = math.inf  # a live run has no time limit
@@ -882,7 +922,7 @@ class Dispatcher:
         except Exception as error:
             fail_start(self.engine, kind, key, f"{type(error).__name__}: {error}")
             return
-        child = Child(kind, key, process, time.monotonic(), timeout, live=live, cores=cores)
+        child = Child(kind, key, process, time.monotonic(), timeout, live=live, strain=strain, cores=cores)
         self.children[process.pid] = child
         self._record(child)
 

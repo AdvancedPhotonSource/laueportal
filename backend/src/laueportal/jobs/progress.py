@@ -26,6 +26,7 @@ from laueportal.jobs.models import Job
 from laueportal.jobs.schemas import RunStatus
 from laueportal.jobs.state import TERMINAL_STATUSES, JobStatus
 from laueportal.reconstruction.models import ReconstructionRun
+from laueportal.strain.models import StrainRun
 
 
 @dataclass(frozen=True)
@@ -202,24 +203,28 @@ def is_stale(progress: RunProgress, *, stale_after_seconds: float, now: datetime
 
 @dataclass(frozen=True)
 class ActiveJob:
-    """A queued or running job and the run it executes (one of the two IDs, or neither for a bare job)."""
+    """A queued or running job and the run it executes (one of the three IDs, or none for a bare job)."""
 
     progress: RunProgress
     indexing_id: int | None
     reconstruction_id: int | None
+    strain_id: int | None = None
+    strain_indexing_id: int | None = None
+    """A strain run's indexing run."""
 
 
 def load_active_runs(session: Session) -> list[ActiveJob]:
     """Every queued or running job with its run, newest first: one query."""
 
     statement = (
-        select(Job, IndexingRun.id, ReconstructionRun.id)
+        select(Job, IndexingRun.id, ReconstructionRun.id, StrainRun.strain_id, StrainRun.indexing_id)
         .outerjoin(IndexingRun, IndexingRun.job_id == Job.job_id)
         .outerjoin(ReconstructionRun, ReconstructionRun.job_id == Job.job_id)
+        .outerjoin(StrainRun, StrainRun.job_id == Job.job_id)
         .where(Job.status.in_(ACTIVE_STATUSES))
         .order_by(Job.job_id.desc())
     )
     return [
-        ActiveJob(RunProgress.from_job(job), indexing_id, reconstruction_id)
-        for job, indexing_id, reconstruction_id in session.execute(statement)
+        ActiveJob(RunProgress.from_job(job), indexing_id, reconstruction_id, strain_id, parent_id)
+        for job, indexing_id, reconstruction_id, strain_id, parent_id in session.execute(statement)
     ]

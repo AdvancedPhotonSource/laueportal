@@ -13,6 +13,7 @@ from laueportal.indexing.models import (
 from laueportal.jobs.models import IdempotencyKey, Job, Worker
 from laueportal.reconstruction.models import ReconstructionRun, WireReconstructionParameters
 from laueportal.scans.models import Catalog, Metadata, Scan
+from laueportal.strain.models import StrainRun
 
 __all__ = [
     "Base",
@@ -26,6 +27,7 @@ __all__ = [
     "Metadata",
     "ReconstructionRun",
     "Scan",
+    "StrainRun",
     "WireReconstructionParameters",
     "Worker",
 ]

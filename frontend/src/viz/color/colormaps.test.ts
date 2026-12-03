@@ -4,6 +4,7 @@ import {
   COLORMAP_LABELS,
   colormapPixels,
   colormapRgb,
+  DIVERGING_COLORMAPS,
   FRAME_COLORMAPS,
   MAP_PALETTES,
   type ColormapName,
@@ -28,8 +29,13 @@ describe("colormaps", () => {
       rainbow: ["96005a", "ff0000"],
       terrain: ["000082", "ffffff"],
       terrain_r: ["ffffff", "000082"],
+      rdbu_r: ["053061", "67001f"],
     }
-    const names = new Set<ColormapName>([...FRAME_COLORMAPS, ...MAP_PALETTES])
+    const names = new Set<ColormapName>([
+      ...FRAME_COLORMAPS,
+      ...MAP_PALETTES,
+      ...DIVERGING_COLORMAPS,
+    ])
     expect([...names].sort()).toEqual(Object.keys(COLORMAP_LABELS).sort())
     for (const name of names) {
       const rgb = colormapRgb(name)
@@ -39,6 +45,8 @@ describe("colormaps", () => {
     // Interpolated between the stops: gray's middle is mid-gray, viridis passes its 2nd stop.
     expect(hex(colormapRgb("gray"), 128)).toBe("808080")
     expect(hex(colormapRgb("viridis"), Math.round(255 / 9))).toBe("482878")
+    // The diverging map is white at its middle, where a symmetric range puts 0.
+    expect(hex(colormapRgb("rdbu_r"), 127)).toMatch(/^f[5-7]f[5-7]f[5-7]$/)
   })
 
   it("reverses a map with `reverse`, and `_r` again", () => {

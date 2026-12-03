@@ -1,5 +1,5 @@
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 import type { MapFields } from "@/api"
 import { Button } from "@/components/ui/button"
@@ -8,7 +8,11 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { surface } from "@/lib/styles"
 import { cn } from "@/lib/utils"
 import { DEFAULT_CAMERA, type Camera, type CameraFeed } from "@/viz"
-import { ClipFilterPanel, type ClipState } from "./ClipFilterPanel"
+import {
+  ClipFilterPanel,
+  type ClipState,
+  type FieldsFailure,
+} from "./ClipFilterPanel"
 import { CrystalPanel } from "./CrystalPanel"
 import { MAP_PANELS, type MapPanel } from "./viewer-slices"
 import { useIndexingViewerStore, type ScopeParams } from "./viewer-store"
@@ -16,11 +20,13 @@ import { useIndexingViewerStore, type ScopeParams } from "./viewer-store"
 const PANEL_LABELS: Record<MapPanel, string> = {
   filter: "Clip & Filter",
   cell: "Crystal",
+  strain: "Strain",
 }
 
 /**
- * The Color Map's right panel: two tabs, Clip & Filter and Crystal (the clicked point's
- * orientation). A click on a point keeps whichever tab is open. Collapsed, it is a strip that
+ * The Color Map's right panel: three tabs, Clip & Filter, Crystal (the clicked point's
+ * orientation) and Strain (the strain run's counts and the clicked point's fit, `strain`). A click
+ * on a point keeps whichever tab is open. Collapsed, it is a strip that
  * opens it again; the tab and the collapse are stored (`map.panel`, `map.cellCollapsed`).
  */
 export function MapSidePanel({
@@ -31,9 +37,13 @@ export function MapSidePanel({
   scope,
   feed,
   fields,
+  fieldsFailures = [],
   clipState,
   stepCounts,
   clipCount,
+  strainSource = null,
+  strainMode = false,
+  strain,
 }: {
   indexingId: number
   step: number | undefined
@@ -43,9 +53,17 @@ export function MapSidePanel({
   /** The 3D map's camera, for "Follow map"; null where it cannot be followed. */
   feed: CameraFeed | null
   fields: MapFields | null
+  /** The fields reads that failed, with Retry. */
+  fieldsFailures?: readonly FieldsFailure[]
   clipState: ClipState
   stepCounts: readonly (number | null)[]
   clipCount: number | null
+  /** The strain run whose fields the filter steps read ("S1 · grain"); null without its fields. */
+  strainSource?: string | null
+  /** The colour is Strain. */
+  strainMode?: boolean
+  /** The Strain tab's content (StrainSidePanel). */
+  strain: ReactNode
 }) {
   const collapsed = useIndexingViewerStore((state) => state.map.cellCollapsed)
   const panel = useIndexingViewerStore((state) => state.map.panel)
@@ -111,10 +129,15 @@ export function MapSidePanel({
             <ClipFilterPanel
               indexingId={indexingId}
               fields={fields}
+              fieldsFailures={fieldsFailures}
               clipState={clipState}
               stepCounts={stepCounts}
               clipCount={clipCount}
+              strainSource={strainSource}
+              strainMode={strainMode}
             />
+          ) : panel === "strain" ? (
+            strain
           ) : (
             <CrystalPanel
               indexingId={indexingId}

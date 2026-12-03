@@ -96,12 +96,42 @@ export function JobLink({ id }: { id: number }) {
   )
 }
 
-/** The run a job executes, by the API's reference (`I12`, `R3`); nothing for a job without one. */
+/** A strain run as `S4`, to its indexing run's Strain tab. */
+export function StrainRunLink({
+  id,
+  indexingId,
+}: {
+  id: number
+  indexingId: number
+}) {
+  return (
+    <Link
+      to="/indexing/$indexingId"
+      params={{ indexingId: String(indexingId) }}
+      search={{ tab: "strain", strain: id }}
+      className={LINK_CLASS}
+    >
+      S{id}
+    </Link>
+  )
+}
+
+/**
+ * The run a job executes, by the API's reference (`I12`, `R3`, `S4`); nothing for a job without one,
+ * the label alone for a strain run without its indexing run.
+ */
 export function RunLink({ run }: { run: RunReference | null | undefined }) {
   if (!run) return null
-  return run.kind === RunKind.indexing ? (
-    <IndexingRunLink id={run.id} />
-  ) : (
-    <ReconstructionRunLink id={run.id} />
-  )
+  switch (run.kind) {
+    case RunKind.indexing:
+      return <IndexingRunLink id={run.id} />
+    case RunKind.reconstruction:
+      return <ReconstructionRunLink id={run.id} />
+    case RunKind.strain:
+      return run.indexing_id == null ? (
+        <span>{run.label}</span>
+      ) : (
+        <StrainRunLink id={run.id} indexingId={run.indexing_id} />
+      )
+  }
 }

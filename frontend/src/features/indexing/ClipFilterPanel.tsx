@@ -1,9 +1,19 @@
 import { PlusIcon, XIcon } from "lucide-react"
 import { useMemo } from "react"
 
-import type { MapField, MapFields } from "@/api"
+import type { MapFields } from "@/api"
+import { ErrorState } from "@/components/ErrorState"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { formatCount, formatSignificant } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -12,6 +22,17 @@ import { useGoodnessLabel } from "./goodness-label"
 import { shortLabel } from "./map-filter"
 import { InlineSelect, PRESSED } from "./MapToolbar"
 import { NumberField } from "./NumberField"
+import {
+  FRAME_LABELS,
+  isStrainField,
+  STRAIN_FIELD_NAMES,
+  STRAIN_FIRST_FIELDS,
+  STRAIN_UNIT,
+  strainFieldGroup,
+  strainFieldLabel,
+  type StrainFieldGroup,
+  type StrainFrame,
+} from "./strain"
 import {
   MAX_FILTER_STEPS,
   type ClipKind,
@@ -30,7 +51,65 @@ const FIELD_LABELS: Record<string, string> = {
   n_peaks: "N Peaks",
 }
 
+/** The map's own fields that are not axes: the Indexing group. */
+const INDEXING_FIELDS = new Set([
+  "goodness",
+  "rms_error",
+  "n_indexed",
+  "n_patterns",
+  "n_peaks",
+])
+
+type FieldGroup = "indexing" | "axes" | StrainFieldGroup
+
+const GROUP_ORDER: readonly FieldGroup[] = [
+  "indexing",
+  "axes",
+  "quality",
+  "strain",
+  "tensor",
+]
+
+function groupLabel(group: FieldGroup, frame: StrainFrame): string {
+  switch (group) {
+    case "indexing":
+      return "Indexing"
+    case "axes":
+      return "Axes"
+    case "quality":
+      return "Strain quality"
+    case "strain":
+      return `Strain (${STRAIN_UNIT})`
+    case "tensor":
+      return `Strain tensor (${STRAIN_UNIT}, ${FRAME_LABELS[frame]})`
+  }
+}
+
+function groupOf(field: string): FieldGroup {
+  return (
+    strainFieldGroup(field) ??
+    (INDEXING_FIELDS.has(field) ? "indexing" : "axes")
+  )
+}
+
+interface FieldOption {
+  value: string
+  label: string
+  group: FieldGroup
+}
+
 const finite = (value: number) => Number.isFinite(value)
+
+/** A fields read that failed (its busy retries spent): shown in the filter steps with Retry. */
+export interface FieldsFailure {
+  /** The map's own fields or the strain run's. */
+  what: "map" | "strain"
+  error: unknown
+  /** Fields read before are still applied. */
+  stale: boolean
+  retry: () => void
+  retrying: boolean
+}
 
 export interface ClipState {
   /** The normal in use and the choices for the plotted axes, with their labels. */
@@ -53,18 +132,31 @@ export function ClipFilterPanel({
   clipState,
   stepCounts,
   clipCount,
+  strainSource = null,
+  strainMode = false,
+  fieldsFailures = [],
 }: {
   indexingId: number
-  /** The map fields (null while they load or do not describe the shown map). */
+  /**
+   * The fields the steps read (null while they load or do not describe the shown map): the map's
+   * own and, with a ready strain run, its fields (`strain:…`, strain in ×10⁻³).
+   */
   fields: MapFields | null
   clipState: ClipState
   stepCounts: readonly (number | null)[]
   clipCount: number | null
+  /** The strain run whose fields the steps read ("S1 · grain"); null without its fields. */
+  strainSource?: string | null
+  /** The colour is Strain: Add step offers a strain field first. */
+  strainMode?: boolean
+  /** The fields reads that failed; a step on their fields applies to nothing meanwhile. */
+  fieldsFailures?: readonly FieldsFailure[]
 }) {
   const clip = useIndexingViewerStore((state) => state.map.clip)
   const steps = useIndexingViewerStore((state) => state.map.filterSteps)
   const setMap = useIndexingViewerStore((state) => state.setMap)
   const goodness = useGoodnessLabel()
+  const frame = useIndexingViewerStore((state) => state.strain.frame)
   const setClip = (change: Partial<typeof clip>) => {
     setMap({ clip: { ...clip, ...change } })
   }
@@ -76,17 +168,21 @@ export function ClipFilterPanel({
     })
   }
 
-  const fieldOptions = useMemo(
+  const fieldOptions = useMemo<FieldOption[]>(
     () =>
-      (fields?.fields ?? []).map((field: MapField) => ({
+      (fields?.fields ?? []).map((field) => ({
         value: field.value,
         label:
           field.value === "goodness"
             ? goodness
-            : (FIELD_LABELS[field.value] ?? shortLabel(field.label)),
+            : (strainFieldLabel(field.value, frame) ??
+              FIELD_LABELS[field.value] ??
+              shortLabel(field.label)),
+        group: groupOf(field.value),
       })),
-    [fields, goodness]
+    [fields, goodness, frame]
   )
+  const hasStrainFields = fieldOptions.some((o) => isStrainField(o.value))
   // Each field's finite range, for the bounds' placeholders.
   const ranges = useMemo(() => {
     const out: Record<string, [number, number]> = {}
@@ -230,10 +326,38 @@ export function ClipFilterPanel({
       </Section>
 
       <Section title="Filter steps">
+        {fieldsFailures.map((failure) => (
+          <div
+            key={failure.what}
+            role="group"
+            aria-label={
+              failure.what === "strain"
+                ? "Strain fields failed"
+                : "Fields failed"
+            }
+          >
+            <ErrorState
+              error={failure.error}
+              stale={failure.stale}
+              onRetry={failure.retry}
+              retrying={failure.retrying}
+            />
+          </div>
+        ))}
+        {strainSource !== null && hasStrainFields && (
+          <p
+            className="text-xs text-muted-foreground"
+            aria-label="Strain fields"
+          >
+            Strain fields: {strainSource} ({STRAIN_UNIT})
+          </p>
+        )}
         {steps.length > 0 && (
+          // Fixed columns: the field takes what the others leave, so a long field name truncates
+          // (its full name is the trigger's tooltip) and a large count never pushes Remove off.
           <table
             aria-label="Filter steps"
-            className="w-full text-xs tabular-nums"
+            className="w-full table-fixed text-xs tabular-nums"
           >
             <thead className="text-left text-muted-foreground">
               <tr>
@@ -241,12 +365,12 @@ export function ClipFilterPanel({
                   <span className="sr-only">On</span>
                 </th>
                 <th className="font-normal">Field</th>
-                <th className="font-normal">
+                <th className="w-13 font-normal">
                   <span className="sr-only">Comparison</span>
                 </th>
-                <th className="font-normal">Value</th>
-                <th className="text-right font-normal">Kept</th>
-                <th className="w-5 font-normal">
+                <th className="w-20 font-normal">Value</th>
+                <th className="w-14 text-right font-normal">Kept</th>
+                <th className="w-6 font-normal">
                   <span className="sr-only">Remove</span>
                 </th>
               </tr>
@@ -270,8 +394,8 @@ export function ClipFilterPanel({
                         className="mt-1.5"
                       />
                     </td>
-                    <td className="py-1 pr-1">
-                      <InlineSelect
+                    <td className="min-w-0 py-1 pr-1">
+                      <FieldSelect
                         label={`Step ${String(index + 1)} field`}
                         value={step.field}
                         options={
@@ -279,13 +403,19 @@ export function ClipFilterPanel({
                             ? fieldOptions
                             : [
                                 ...fieldOptions,
-                                { value: step.field, label: step.field },
+                                {
+                                  value: step.field,
+                                  label:
+                                    strainFieldLabel(step.field, frame) ??
+                                    step.field,
+                                  group: groupOf(step.field),
+                                },
                               ]
                         }
+                        frame={frame}
                         onChange={(field) => {
                           setStep(index, { field, low: null, high: null })
                         }}
-                        className="w-32"
                       />
                     </td>
                     <td className="py-1 pr-1">
@@ -299,10 +429,10 @@ export function ClipFilterPanel({
                         onChange={(op) => {
                           setStep(index, { op })
                         }}
-                        className="w-14"
+                        className="w-full px-1.5 text-xs"
                       />
                     </td>
-                    <td className="py-1">
+                    <td className="py-1 pr-1">
                       <span className="flex flex-col gap-1">
                         {step.op !== "le" && (
                           <NumberField
@@ -315,7 +445,10 @@ export function ClipFilterPanel({
                             onClear={() => {
                               setStep(index, { low: null })
                             }}
-                            className="w-16"
+                            title={
+                              step.low === null ? undefined : String(step.low)
+                            }
+                            className="w-full px-1.5 text-xs md:text-xs"
                           />
                         )}
                         {step.op !== "ge" && (
@@ -329,18 +462,22 @@ export function ClipFilterPanel({
                             onClear={() => {
                               setStep(index, { high: null })
                             }}
-                            className="w-16"
+                            title={
+                              step.high === null ? undefined : String(step.high)
+                            }
+                            className="w-full px-1.5 text-xs md:text-xs"
                           />
                         )}
                       </span>
                     </td>
                     <td
-                      className="py-1 pt-2 text-right"
+                      className="truncate py-1 pt-2 pl-1 text-right"
                       aria-label={`Step ${String(index + 1)} kept`}
+                      title={count === null ? undefined : formatCount(count)}
                     >
                       {count === null ? "—" : formatCount(count)}
                     </td>
-                    <td className="py-1">
+                    <td className="py-1 text-right">
                       <Button
                         variant="ghost"
                         size="icon-xs"
@@ -370,8 +507,17 @@ export function ClipFilterPanel({
             }
             onClick={() => {
               const used = new Set(steps.map((step) => step.field))
+              const offered = new Set(fieldOptions.map((o) => o.value))
+              // In the Strain colour, the strain fields come first (the usual ones, then the rest).
+              const order = strainMode
+                ? [
+                    ...STRAIN_FIRST_FIELDS,
+                    ...STRAIN_FIELD_NAMES,
+                    ...fieldOptions.map((o) => o.value),
+                  ].filter((value) => offered.has(value))
+                : fieldOptions.map((o) => o.value)
               const field =
-                fieldOptions.find((o) => !used.has(o.value))?.value ??
+                order.find((value) => !used.has(value)) ??
                 fieldOptions[0]?.value ??
                 "goodness"
               setMap({
@@ -388,6 +534,64 @@ export function ClipFilterPanel({
         </div>
       </Section>
     </div>
+  )
+}
+
+/**
+ * The field of a step: the fields grouped (Indexing, Axes, Strain quality, Strain, Strain tensor
+ * in the chosen frame), each named as the trigger shows it.
+ */
+function FieldSelect({
+  label,
+  value,
+  options,
+  frame,
+  onChange,
+}: {
+  label: string
+  value: string
+  options: readonly FieldOption[]
+  frame: StrainFrame
+  onChange: (value: string) => void
+}) {
+  const shown = options.find((o) => o.value === value)?.label
+  const groups = GROUP_ORDER.map((group) => ({
+    group,
+    options: options.filter((o) => o.group === group),
+  })).filter((entry) => entry.options.length > 0)
+  // A new list of options remounts the select: base-ui otherwise reports its own value change
+  // (to one of the new options) as a choice, which would overwrite a stored step.
+  return (
+    <Select
+      key={options.map((o) => o.value).join("\u0000")}
+      items={Object.fromEntries(options.map((o) => [o.value, o.label]))}
+      value={value}
+      onValueChange={(next) => {
+        const option = options.find((o) => o.value === next)
+        if (option) onChange(option.value)
+      }}
+    >
+      <SelectTrigger
+        size="sm"
+        aria-label={label}
+        title={shown}
+        className="w-full max-w-40 min-w-0 text-xs"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent className="w-auto">
+        {groups.map(({ group, options: grouped }) => (
+          <SelectGroup key={group}>
+            <SelectLabel>{groupLabel(group, frame)}</SelectLabel>
+            {grouped.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
 

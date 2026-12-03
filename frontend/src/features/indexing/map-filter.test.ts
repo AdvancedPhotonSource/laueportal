@@ -78,6 +78,28 @@ describe("filter steps", () => {
     expect(Array.from(result.keep)).toEqual([0, 1, 0, 1, 0])
     expect(result.kept).toBe(2)
     expect(result.clipCount).toBeNull()
+    // The step that is off has no count but leaves the result complete.
+    expect(result.complete).toBe(true)
+  })
+
+  it("are incomplete while a step that is on has no values (its fields load or failed)", () => {
+    const steps = [
+      { on: true, field: "goodness", op: "ge", low: 20, high: null },
+      { on: true, field: "strain:rms_kept", op: "le", low: null, high: 0.05 },
+    ] as const
+    const missing = filterRecords(product(), fields(), [...steps], null)
+    expect(missing.stepCounts).toEqual([3, null])
+    expect(missing.complete).toBe(false)
+    const none = filterRecords(product(), null, [...steps], null)
+    expect(none.complete).toBe(false)
+    const off = filterRecords(
+      product(),
+      fields(),
+      [steps[0], { ...steps[1], on: false }],
+      null
+    )
+    expect(off.complete).toBe(true)
+    expect(filterRecords(product(), null, [], null).complete).toBe(true)
   })
 
   it("keep every record while no bound is typed, NaN included", () => {

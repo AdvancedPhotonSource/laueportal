@@ -120,7 +120,8 @@
         "description": "The page that views an artifact.",
         "enum": [
           "indexing_results",
-          "reconstruction"
+          "reconstruction",
+          "strain"
         ],
         "title": "ArtifactViewer",
         "type": "string"
@@ -6508,6 +6509,16 @@
             "description": "Running local runs (live runs too) and running conversions.",
             "title": "Running",
             "type": "integer"
+          },
+          "strain_slots": {
+            "description": "The worker's strain slots (one, beside its one batch slot).",
+            "title": "Strain Slots",
+            "type": "integer"
+          },
+          "strain_slots_in_use": {
+            "description": "The worker's strain slot in use: its Running strain run.",
+            "title": "Strain Slots In Use",
+            "type": "integer"
           }
         },
         "required": [
@@ -6515,7 +6526,9 @@
           "running",
           "queued_conversions",
           "live_slots_in_use",
-          "live_slots"
+          "live_slots",
+          "strain_slots_in_use",
+          "strain_slots"
         ],
         "title": "QueueCounts",
         "type": "object"
@@ -8229,10 +8242,11 @@
         "type": "object"
       },
       "RunKind": {
-        "description": "What a job runs: an indexing run (``I12``) or a reconstruction run (``R3``).",
+        "description": "What a job runs: an indexing run (``I12``), a reconstruction run (``R3``) or a strain run (``S4``).",
         "enum": [
           "indexing",
-          "reconstruction"
+          "reconstruction",
+          "strain"
         ],
         "title": "RunKind",
         "type": "string"
@@ -8244,11 +8258,23 @@
             "title": "Id",
             "type": "integer"
           },
+          "indexing_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A strain run's indexing run (``I<id>``), whose viewer shows the strain run; null for the other kinds.",
+            "title": "Indexing Id"
+          },
           "kind": {
             "$ref": "#/components/schemas/RunKind"
           },
           "label": {
-            "description": "``I`` (indexing) or ``R`` (reconstruction) and the run's ID.",
+            "description": "``I`` (indexing), ``R`` (reconstruction) or ``S`` (strain) and the run's ID.",
             "title": "Label",
             "type": "string"
           }
@@ -9784,6 +9810,1251 @@
           "relative_intensity"
         ],
         "title": "SimulatedReflection",
+        "type": "object"
+      },
+      "StrainArtifact": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it is unreadable or not responding.",
+            "title": "Detail"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "state": {
+            "$ref": "#/components/schemas/StrainArtifactState"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrainSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only when ``ready``."
+          }
+        },
+        "required": [
+          "state",
+          "path"
+        ],
+        "title": "StrainArtifact",
+        "type": "object"
+      },
+      "StrainArtifactState": {
+        "description": "A strain run's ``strain.h5``: ``ready`` (written and readable), ``writing`` (its run is queued or running),\n``missing`` (its run ended without it), ``unreadable`` (lauelab refuses it), ``not_responding`` (its file system\ndoes not answer).",
+        "enum": [
+          "ready",
+          "writing",
+          "missing",
+          "unreadable",
+          "not_responding"
+        ],
+        "title": "StrainArtifactState",
+        "type": "string"
+      },
+      "StrainJob": {
+        "description": "A strain run's job.",
+        "properties": {
+          "finish_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finish Time"
+          },
+          "held": {
+            "description": "Queued while a live run is open: it waits for the live session to end.",
+            "title": "Held",
+            "type": "boolean"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last line of its messages.",
+            "title": "Message"
+          },
+          "n_failed": {
+            "title": "N Failed",
+            "type": "integer"
+          },
+          "n_inputs": {
+            "title": "N Inputs",
+            "type": "integer"
+          },
+          "n_succeeded": {
+            "title": "N Succeeded",
+            "type": "integer"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "submit_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submit Time"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "phase",
+          "n_inputs",
+          "n_succeeded",
+          "n_failed",
+          "submit_time",
+          "start_time",
+          "finish_time",
+          "message",
+          "held"
+        ],
+        "title": "StrainJob",
+        "type": "object"
+      },
+      "StrainMap": {
+        "description": "One quantity of every selected fit, in file row order (parallel arrays).",
+        "properties": {
+          "converged": {
+            "items": {
+              "type": "boolean"
+            },
+            "title": "Converged",
+            "type": "array"
+          },
+          "depth": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Depth",
+            "type": "array"
+          },
+          "frame": {
+            "description": "The frame of a tensor component.",
+            "title": "Frame",
+            "type": "string"
+          },
+          "frame_index": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Frame Index",
+            "type": "array"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "n_total": {
+            "description": "Fits in the file.",
+            "title": "N Total",
+            "type": "integer"
+          },
+          "n_valid": {
+            "description": "Fits with a finite value.",
+            "title": "N Valid",
+            "type": "integer"
+          },
+          "p5": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P5"
+          },
+          "p95": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95"
+          },
+          "pattern_index": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Pattern Index",
+            "type": "array"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "row": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Row",
+            "type": "array"
+          },
+          "signed": {
+            "description": "A diverging scale (tensor components and principal strains).",
+            "title": "Signed",
+            "type": "boolean"
+          },
+          "source_pattern_row": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Source Pattern Row",
+            "type": "array"
+          },
+          "trim_skipped": {
+            "items": {
+              "type": "boolean"
+            },
+            "title": "Trim Skipped",
+            "type": "array"
+          },
+          "unit": {
+            "description": "``deg`` for residuals; empty for strain (dimensionless) and counts.",
+            "title": "Unit",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "array"
+          },
+          "x": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "X",
+            "type": "array"
+          },
+          "y": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Y",
+            "type": "array"
+          },
+          "z": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Z",
+            "type": "array"
+          }
+        },
+        "required": [
+          "quantity",
+          "frame",
+          "unit",
+          "signed",
+          "row",
+          "frame_index",
+          "pattern_index",
+          "source_pattern_row",
+          "x",
+          "y",
+          "z",
+          "depth",
+          "values",
+          "converged",
+          "trim_skipped",
+          "min",
+          "max",
+          "p5",
+          "p95",
+          "n_valid",
+          "n_total"
+        ],
+        "title": "StrainMap",
+        "type": "object"
+      },
+      "StrainParamsV1": {
+        "additionalProperties": false,
+        "description": "A strain run's form.",
+        "properties": {
+          "coordinates": {
+            "default": "beamline",
+            "description": "The frame of the stored tensor (``tensor_requested``); every file also stores the beamline and crystal ones.",
+            "enum": [
+              "beamline",
+              "crystal",
+              "sample"
+            ],
+            "title": "Coordinates",
+            "type": "string"
+          },
+          "crystal_path": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A crystal file instead of the indexing run's.",
+            "title": "Crystal Path"
+          },
+          "depth_um": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A sample depth (µm) for Refine 1; null: each frame's stored depth. A run always uses the stored depths.",
+            "title": "Depth Um"
+          },
+          "fit_mask": {
+            "default": "110111",
+            "description": "Six digits, ``1`` for a fitted cell parameter, in a, b, c, alpha, beta, gamma order: at least one fitted and at\nleast one length held (the deviatoric fit cannot fix the volume).",
+            "maxLength": 6,
+            "minLength": 6,
+            "title": "Fit Mask",
+            "type": "string"
+          },
+          "geometry_path": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A geometry file instead of the one the indexing results embed.",
+            "title": "Geometry Path"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "max_residual_deg": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0.5,
+            "description": "One-pass cutoff: reflections whose angular residual of the fit to all of them exceeds this (degrees) are left\nout of the reported fit; null keeps every reflection.",
+            "title": "Max Residual Deg"
+          },
+          "min_reflections": {
+            "default": 5,
+            "description": "The fewest reflections the cutoff may leave; with fewer, the fit keeps all of them (``trim_skipped``).",
+            "maximum": 10000.0,
+            "minimum": 4.0,
+            "title": "Min Reflections",
+            "type": "integer"
+          },
+          "patterns": {
+            "anyOf": [
+              {
+                "enum": [
+                  "best",
+                  "all"
+                ],
+                "type": "string"
+              },
+              {
+                "items": {
+                  "maximum": 32767.0,
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            ],
+            "default": "best",
+            "description": "``best``: the first pattern of each frame; ``all``: every pattern; or the pattern ranks to fit.",
+            "title": "Patterns"
+          },
+          "reference_cell": {
+            "anyOf": [
+              {
+                "items": {
+                  "exclusiveMinimum": 0.0,
+                  "type": "number"
+                },
+                "maxItems": 6,
+                "minItems": 6,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The unstrained cell ``[a, b, c, alpha, beta, gamma]`` (nm, degrees) instead of the crystal file's; null: the\ncrystal file's.",
+            "title": "Reference Cell"
+          },
+          "schema_id": {
+            "const": "strain/v1",
+            "default": "strain/v1",
+            "title": "Schema Id",
+            "type": "string"
+          }
+        },
+        "title": "StrainParamsV1",
+        "type": "object"
+      },
+      "StrainPoint": {
+        "description": "One fit's details.",
+        "properties": {
+          "cell_parameters": {
+            "description": "The fitted cell, normalized to the reference volume: a, b, c (nm), alpha, beta, gamma (degrees).",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Cell Parameters",
+            "type": "array"
+          },
+          "condition_number": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition Number"
+          },
+          "coordinates": {
+            "title": "Coordinates",
+            "type": "string"
+          },
+          "fit_mask": {
+            "title": "Fit Mask",
+            "type": "string"
+          },
+          "frame_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frame Id"
+          },
+          "frame_index": {
+            "title": "Frame Index",
+            "type": "integer"
+          },
+          "max_shear_strain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Shear Strain"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "n_reflections_input": {
+            "title": "N Reflections Input",
+            "type": "integer"
+          },
+          "n_reflections_kept": {
+            "title": "N Reflections Kept",
+            "type": "integer"
+          },
+          "pattern_index": {
+            "title": "Pattern Index",
+            "type": "integer"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The frame's sample position (µm).",
+            "title": "Position"
+          },
+          "principal_strains": {
+            "description": "``e1 >= e2 >= e3``.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Principal Strains",
+            "type": "array"
+          },
+          "reflections": {
+            "items": {
+              "$ref": "#/components/schemas/StrainReflection"
+            },
+            "title": "Reflections",
+            "type": "array"
+          },
+          "rms_error_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rms Error Deg"
+          },
+          "rms_kept_error_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rms Kept Error Deg"
+          },
+          "row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its row in the strain-results file; null for Refine 1.",
+            "title": "Row"
+          },
+          "status": {
+            "description": "``converged``, ``insufficient_support``, ``ill_conditioned``, ``nonconverged`` or ``invalid_input``.",
+            "title": "Status",
+            "type": "string"
+          },
+          "tensor_beamline": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "title": "Tensor Beamline",
+            "type": "array"
+          },
+          "tensor_crystal": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "title": "Tensor Crystal",
+            "type": "array"
+          },
+          "tensor_sample": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "title": "Tensor Sample",
+            "type": "array"
+          },
+          "trim_skipped": {
+            "title": "Trim Skipped",
+            "type": "boolean"
+          },
+          "von_mises_strain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Von Mises Strain"
+          }
+        },
+        "required": [
+          "row",
+          "frame_index",
+          "pattern_index",
+          "frame_id",
+          "position",
+          "status",
+          "message",
+          "coordinates",
+          "fit_mask",
+          "tensor_beamline",
+          "tensor_crystal",
+          "tensor_sample",
+          "principal_strains",
+          "max_shear_strain",
+          "von_mises_strain",
+          "cell_parameters",
+          "rms_error_deg",
+          "rms_kept_error_deg",
+          "condition_number",
+          "n_reflections_input",
+          "n_reflections_kept",
+          "trim_skipped",
+          "reflections"
+        ],
+        "title": "StrainPoint",
+        "type": "object"
+      },
+      "StrainRefineOneRequest": {
+        "description": "Refine 1: one pattern of the indexing results, refined now with the form's values (nothing is stored).",
+        "properties": {
+          "frame_index": {
+            "description": "The frame's row in the indexing results.",
+            "minimum": 0.0,
+            "title": "Frame Index",
+            "type": "integer"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/StrainParamsV1"
+          },
+          "pattern_index": {
+            "description": "The pattern's rank in its frame.",
+            "maximum": 32767.0,
+            "minimum": 0.0,
+            "title": "Pattern Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "frame_index",
+          "pattern_index"
+        ],
+        "title": "StrainRefineOneRequest",
+        "type": "object"
+      },
+      "StrainReflection": {
+        "properties": {
+          "angular_residual_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Angular Residual Deg"
+          },
+          "hkl": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Hkl",
+            "type": "array"
+          },
+          "initial_angular_residual_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The residual of the fit to all reflections, which the cutoff compares; null without a cutoff.",
+            "title": "Initial Angular Residual Deg"
+          },
+          "kept": {
+            "description": "In the reported fit.",
+            "title": "Kept",
+            "type": "boolean"
+          },
+          "measured_xy": {
+            "description": "Pixels.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Measured Xy",
+            "type": "array"
+          },
+          "peak_index": {
+            "title": "Peak Index",
+            "type": "integer"
+          },
+          "predicted_energy_kev": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predicted Energy Kev"
+          },
+          "predicted_xy": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Predicted Xy",
+            "type": "array"
+          }
+        },
+        "required": [
+          "peak_index",
+          "hkl",
+          "measured_xy",
+          "predicted_xy",
+          "angular_residual_deg",
+          "initial_angular_residual_deg",
+          "predicted_energy_kev",
+          "kept"
+        ],
+        "title": "StrainReflection",
+        "type": "object"
+      },
+      "StrainRunDetail": {
+        "properties": {
+          "artifact": {
+            "$ref": "#/components/schemas/StrainArtifact"
+          },
+          "indexing_id": {
+            "title": "Indexing Id",
+            "type": "integer"
+          },
+          "job": {
+            "$ref": "#/components/schemas/StrainJob"
+          },
+          "label": {
+            "description": "``S<id>``.",
+            "title": "Label",
+            "type": "string"
+          },
+          "messages": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The job's messages, one line per event.",
+            "title": "Messages"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The user's label.",
+            "title": "Name"
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run's ``strain/v1`` form.",
+            "title": "Parameters"
+          },
+          "scan_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scan Number"
+          },
+          "strain_id": {
+            "title": "Strain Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "strain_id",
+          "label",
+          "indexing_id",
+          "scan_number",
+          "name",
+          "parameters",
+          "job",
+          "artifact",
+          "messages"
+        ],
+        "title": "StrainRunDetail",
+        "type": "object"
+      },
+      "StrainRunItem": {
+        "description": "A strain run ``S<id>``.",
+        "properties": {
+          "artifact": {
+            "$ref": "#/components/schemas/StrainArtifact"
+          },
+          "indexing_id": {
+            "title": "Indexing Id",
+            "type": "integer"
+          },
+          "job": {
+            "$ref": "#/components/schemas/StrainJob"
+          },
+          "label": {
+            "description": "``S<id>``.",
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The user's label.",
+            "title": "Name"
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run's ``strain/v1`` form.",
+            "title": "Parameters"
+          },
+          "scan_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scan Number"
+          },
+          "strain_id": {
+            "title": "Strain Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "strain_id",
+          "label",
+          "indexing_id",
+          "scan_number",
+          "name",
+          "parameters",
+          "job",
+          "artifact"
+        ],
+        "title": "StrainRunItem",
+        "type": "object"
+      },
+      "StrainRunList": {
+        "properties": {
+          "runs": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/StrainRunItem"
+            },
+            "title": "Runs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "runs"
+        ],
+        "title": "StrainRunList",
+        "type": "object"
+      },
+      "StrainSummary": {
+        "description": "A strain-results file's counts, settings and medians.",
+        "properties": {
+          "coordinates": {
+            "title": "Coordinates",
+            "type": "string"
+          },
+          "fit_mask": {
+            "title": "Fit Mask",
+            "type": "string"
+          },
+          "frames": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Frames",
+            "type": "array"
+          },
+          "has_depth": {
+            "title": "Has Depth",
+            "type": "boolean"
+          },
+          "max_residual_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Residual Deg"
+          },
+          "median_rms_kept_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Rms Kept Deg"
+          },
+          "median_von_mises": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Von Mises"
+          },
+          "min_reflections": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Reflections"
+          },
+          "n_converged": {
+            "title": "N Converged",
+            "type": "integer"
+          },
+          "n_failed": {
+            "description": "Fits that did not converge.",
+            "title": "N Failed",
+            "type": "integer"
+          },
+          "n_fits": {
+            "title": "N Fits",
+            "type": "integer"
+          },
+          "n_trim_skipped": {
+            "description": "Fits whose cutoff would have left too few reflections, so they kept all of them.",
+            "title": "N Trim Skipped",
+            "type": "integer"
+          },
+          "quantities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Quantities",
+            "type": "array"
+          },
+          "reference_cell": {
+            "description": "a, b, c (nm), alpha, beta, gamma (degrees).",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Reference Cell",
+            "type": "array"
+          }
+        },
+        "required": [
+          "n_fits",
+          "n_converged",
+          "n_failed",
+          "n_trim_skipped",
+          "coordinates",
+          "fit_mask",
+          "max_residual_deg",
+          "min_reflections",
+          "median_rms_kept_deg",
+          "median_von_mises",
+          "has_depth",
+          "reference_cell",
+          "quantities",
+          "frames"
+        ],
+        "title": "StrainSummary",
+        "type": "object"
+      },
+      "StrainValidation": {
+        "properties": {
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemItem"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "estimated_fits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The patterns a run would fit; null when the results cannot be read.",
+            "title": "Estimated Fits"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemItem"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "valid",
+          "errors",
+          "warnings",
+          "estimated_fits"
+        ],
+        "title": "StrainValidation",
         "type": "object"
       },
       "SubmittedRequest": {
@@ -13067,6 +14338,308 @@
         ]
       }
     },
+    "/api/v1/indexing-runs/{indexing_id}/strain-runs": {
+      "get": {
+        "description": "`I<id>`'s strain runs, newest first: each with its form, its job (status, phase, counters, last message,\n`held` while a live run is open) and its `strain.h5` (`ready` with its summary, `writing`, `missing`,\n`unreadable`, or `not_responding` when its file system does not answer). 404 for an unknown indexing run.",
+        "operationId": "listStrainRuns",
+        "parameters": [
+          {
+            "description": "The indexing run's ID (`I<id>`).",
+            "in": "path",
+            "name": "indexing_id",
+            "required": true,
+            "schema": {
+              "description": "The indexing run's ID (`I<id>`).",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Indexing Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrainRunList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "List an indexing run's strain runs",
+        "tags": [
+          "strain"
+        ]
+      },
+      "post": {
+        "description": "Create strain run `S<id>` over `I<id>`'s results and queue it on the portal's worker, whose strain slot runs\nit beside the batch slot (a live run holds it). Checked as `validateStrainRun` checks it: an error is a 422 problem\nwith every issue, and nothing is created. A 201 with the run and its job once the run exists, also when its\npublication or queueing failed (`failure` says why; the job is then Failed). The same `Idempotency-Key` with the\nsame body answers the same 201 again (24 hours); with another body, or while the first request runs, a 409.\n\nNeeds the header `X-Laue-Portal: 1`, as every request that changes data (the portal's pages send it; scripts must too). Without it, or from a page on another origin (a `Sec-Fetch-Site` other than `same-origin` or `none`), the answer is a 403 problem and nothing changes.",
+        "operationId": "createStrainRun",
+        "parameters": [
+          {
+            "description": "The indexing run's ID (`I<id>`).",
+            "in": "path",
+            "name": "indexing_id",
+            "required": true,
+            "schema": {
+              "description": "The indexing run's ID (`I<id>`).",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Indexing Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The create form's key (a UUID made when the form opens; at most 255 characters): the same key with the same body answers the run created the first time, for 24 hours; with another body, a 409.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "The create form's key (a UUID made when the form opens; at most 255 characters): the same key with the same body answers the run created the first time, for 24 hours; with another body, a 409.",
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrainParamsV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Cross-site request refused: the request lacks `X-Laue-Portal: 1`, or comes from a page on another origin."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyConflict"
+                }
+              }
+            },
+            "description": "The Idempotency-Key is in use: with another body, or by a request still running or that did not finish. Another body after the key's run was created is of type `urn:laueportal:problem:key-created`, with `created`, the run's kept answer."
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request body too large: more than 1 MiB, refused by its `Content-Length` before it is read, or (chunked) once that much has arrived."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Create a strain run",
+        "tags": [
+          "strain"
+        ]
+      }
+    },
+    "/api/v1/indexing-runs/{indexing_id}/strain-runs/refine-one": {
+      "post": {
+        "description": "Refine 1: one pattern (`frame_index`, `pattern_index`) of `I<id>`'s results refined now with the form's\nvalues (and its `depth_um`, when given), as a run would refine it: the fit's tensors, principal strains, scalars,\ndiagnostics and reflections. Nothing is stored. A 422 problem when a file the form names cannot be used; 404 for\nan unknown run, frame or pattern; 503 `urn:laueportal:problem:not-responding` when a file system does not\nanswer. Two strain reads run at once; while eight wait, a 503 with `Retry-After`.\n\nNeeds the header `X-Laue-Portal: 1`, as every request that changes data (the portal's pages send it; scripts must too). Without it, or from a page on another origin (a `Sec-Fetch-Site` other than `same-origin` or `none`), the answer is a 403 problem and nothing changes.",
+        "operationId": "refineStrainPattern",
+        "parameters": [
+          {
+            "description": "The indexing run's ID (`I<id>`).",
+            "in": "path",
+            "name": "indexing_id",
+            "required": true,
+            "schema": {
+              "description": "The indexing run's ID (`I<id>`).",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Indexing Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrainRefineOneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrainPoint"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Cross-site request refused: the request lacks `X-Laue-Portal: 1`, or comes from a page on another origin."
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request body too large: more than 1 MiB, refused by its `Content-Length` before it is read, or (chunked) once that much has arrived."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Refine one pattern's strain now",
+        "tags": [
+          "strain"
+        ]
+      }
+    },
+    "/api/v1/indexing-runs/{indexing_id}/strain-runs/validate": {
+      "post": {
+        "description": "Check a strain run's form as its creation does: the form's values, the indexing run's results file, the\ncrystal file (the form's or the indexing run's; none needed with `reference_cell`), the geometry file when given,\nand the patterns it would fit (`estimated_fits`). A LaueMatching run's results get a warning (its peaks are\nconnected-component centroids). Changes nothing. 404 for an unknown indexing run; 503\n`urn:laueportal:problem:not-responding` when a file system does not answer.\n\nNeeds the header `X-Laue-Portal: 1`, as every request that changes data (the portal's pages send it; scripts must too). Without it, or from a page on another origin (a `Sec-Fetch-Site` other than `same-origin` or `none`), the answer is a 403 problem and nothing changes.",
+        "operationId": "validateStrainRun",
+        "parameters": [
+          {
+            "description": "The indexing run's ID (`I<id>`).",
+            "in": "path",
+            "name": "indexing_id",
+            "required": true,
+            "schema": {
+              "description": "The indexing run's ID (`I<id>`).",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Indexing Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "description": "The `strain/v1` form (`StrainParamsV1`).",
+                "title": "Form",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrainValidation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Cross-site request refused: the request lacks `X-Laue-Portal: 1`, or comes from a page on another origin."
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request body too large: more than 1 MiB, refused by its `Content-Length` before it is read, or (chunked) once that much has arrived."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Validate a strain run's form",
+        "tags": [
+          "strain"
+        ]
+      }
+    },
     "/api/v1/indexing-runs/{indexing_id}/summary": {
       "get": {
         "description": "The results viewer's summary: counts, the map axes with values, the colour modes (each with\nwhy it is unavailable), the steps the scope keeps and the default step, the structure and space group, and the\ngeometry the results load with. 409 while the artifact is `ambiguous` or cannot be read; 404 when it has no\nresults (`writing`, `empty`, `not_on_host`), or for an unknown run; 503 when the run directory does not answer\n(`not_responding`). Revalidated by its `ETag` (`Cache-Control: private, no-cache`): with the tag in\n`If-None-Match`, a 304 while the results are unchanged.",
@@ -15459,6 +17032,356 @@
         "summary": "Append a note to a scan's catalog",
         "tags": [
           "scans"
+        ]
+      }
+    },
+    "/api/v1/strain-runs/{strain_id}": {
+      "get": {
+        "description": "`S<id>`: its form, its job with its messages, and its `strain.h5` (as `listStrainRuns` gives it). 404 for an\nunknown run.",
+        "operationId": "getStrainRun",
+        "parameters": [
+          {
+            "description": "The strain run's ID (`S<id>`).",
+            "in": "path",
+            "name": "strain_id",
+            "required": true,
+            "schema": {
+              "description": "The strain run's ID (`S<id>`).",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Strain Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrainRunDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Get a strain run",
+        "tags": [
+          "strain"
+        ]
+      }
+    },
+    "/api/v1/strain-runs/{strain_id}/fields": {
+      "get": {
+        "description": "The values the Color Map's filter steps read from `S<id>`, one record per fit, in file row order:\n`frame_index` and `pattern_index` (int32, the fits' keys), then float64 columns `strain:rms_kept`,\n`strain:rms_all` (degrees), `strain:n_kept`, `strain:condition_number`, `strain:trim_skipped` and\n`strain:converged` (0 or 1), `strain:von_mises`, `strain:max_shear`, `strain:e1`, `strain:e2`, `strain:e3`\n(`e1 >= e2 >= e3`) and the tensor components `strain:exx` to `strain:eyz` in `frame`. Strain is dimensionless,\nas `getStrainMap` gives it; NaN marks a value that is not finite. The schema metadata's `product` is JSON:\n`frame` and `fields`, a list of `{value, label}` in column order. Revalidated by its `ETag`. 404 when the run or\nits `strain.h5` is not there; 409 when lauelab cannot read it; 503 `urn:laueportal:problem:not-responding` when\nits file system does not answer. Two strain reads run at once; while eight wait, a 503 with `Retry-After`.",
+        "operationId": "getStrainFields",
+        "parameters": [
+          {
+            "description": "The strain run's ID (`S<id>`).",
+            "in": "path",
+            "name": "strain_id",
+            "required": true,
+            "schema": {
+              "description": "The strain run's ID (`S<id>`).",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Strain Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The frame of the tensor components (`strain:exx` to `strain:eyz`).",
+            "in": "query",
+            "name": "frame",
+            "required": false,
+            "schema": {
+              "default": "beamline",
+              "description": "The frame of the tensor components (`strain:exx` to `strain:eyz`).",
+              "enum": [
+                "beamline",
+                "crystal",
+                "sample"
+              ],
+              "title": "Frame",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.apache.arrow.stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Every fit's values (Arrow, one record batch)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Get the values a strain run's fits are filtered by",
+        "tags": [
+          "strain"
+        ]
+      }
+    },
+    "/api/v1/strain-runs/{strain_id}/map": {
+      "get": {
+        "description": "`quantity` of every fit of `S<id>` (those of `frame_indices` and `pattern_indices` only, when given), in file\nrow order, with each fit's frame, pattern, position and depth, and the values' range and 5th and 95th\npercentiles. Revalidated by its `ETag` (the file's identity and the query). 404 when the run or its `strain.h5`\nis not there; 409 when lauelab cannot read it; 503 `urn:laueportal:problem:not-responding` when its file system\ndoes not answer. Two strain reads run at once; while eight wait, a 503 with `Retry-After`.",
+        "operationId": "getStrainMap",
+        "parameters": [
+          {
+            "description": "The strain run's ID (`S<id>`).",
+            "in": "path",
+            "name": "strain_id",
+            "required": true,
+            "schema": {
+              "description": "The strain run's ID (`S<id>`).",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Strain Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The quantity to map.",
+            "in": "query",
+            "name": "quantity",
+            "required": false,
+            "schema": {
+              "default": "von_mises",
+              "description": "The quantity to map.",
+              "enum": [
+                "von_mises",
+                "max_shear",
+                "e1",
+                "e2",
+                "e3",
+                "exx",
+                "eyy",
+                "ezz",
+                "exy",
+                "exz",
+                "eyz",
+                "rms_kept",
+                "rms_all",
+                "n_kept",
+                "trim_skipped"
+              ],
+              "title": "Quantity",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The frame of a tensor component (`exx` to `eyz`).",
+            "in": "query",
+            "name": "frame",
+            "required": false,
+            "schema": {
+              "default": "beamline",
+              "description": "The frame of a tensor component (`exx` to `eyz`).",
+              "enum": [
+                "beamline",
+                "crystal",
+                "sample"
+              ],
+              "title": "Frame",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only these frames (comma-separated rows).",
+            "in": "query",
+            "name": "frame_indices",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these frames (comma-separated rows).",
+              "title": "Frame Indices"
+            }
+          },
+          {
+            "description": "Only these pattern ranks (comma-separated).",
+            "in": "query",
+            "name": "pattern_indices",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these pattern ranks (comma-separated).",
+              "title": "Pattern Indices"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrainMap"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Get a strain run's map of one quantity",
+        "tags": [
+          "strain"
+        ]
+      }
+    },
+    "/api/v1/strain-runs/{strain_id}/point": {
+      "get": {
+        "description": "One fit of `S<id>`, by its `row` or by its parent `frame_index` and `pattern_index`: its tensors (beamline,\ncrystal and sample), principal strains, scalars, diagnostics and reflections. 422 without `row` or both indices; 404 for\nan unknown run or fit, or no `strain.h5`; 409 when lauelab cannot read it; 503 when its file system does not\nanswer. Revalidated by its `ETag`.",
+        "operationId": "getStrainPoint",
+        "parameters": [
+          {
+            "description": "The strain run's ID (`S<id>`).",
+            "in": "path",
+            "name": "strain_id",
+            "required": true,
+            "schema": {
+              "description": "The strain run's ID (`S<id>`).",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Strain Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The fit's row.",
+            "in": "query",
+            "name": "row",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The fit's row.",
+              "title": "Row"
+            }
+          },
+          {
+            "description": "The parent frame.",
+            "in": "query",
+            "name": "frame_index",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The parent frame.",
+              "title": "Frame Index"
+            }
+          },
+          {
+            "description": "The pattern's rank.",
+            "in": "query",
+            "name": "pattern_index",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 32767,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The pattern's rank.",
+              "title": "Pattern Index"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrainPoint"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Get one fit of a strain run",
+        "tags": [
+          "strain"
         ]
       }
     },

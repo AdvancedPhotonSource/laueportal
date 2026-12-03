@@ -50,6 +50,8 @@ export function makeSystemStatus(
       queued_conversions: 0,
       live_slots_in_use: 0,
       live_slots: 2,
+      strain_slots_in_use: 0,
+      strain_slots: 1,
     },
     next_up: [],
     version: "2.0.0.dev0",

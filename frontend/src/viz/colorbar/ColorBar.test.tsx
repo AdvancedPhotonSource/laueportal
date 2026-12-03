@@ -39,6 +39,33 @@ async function renderGamma(seen: number[]) {
 }
 
 describe("ColorBar", () => {
+  it("is linear only for a signed (symmetric) bar: the other scales are off and gamma is hidden", async () => {
+    await render(
+      <ColorBar
+        distribution={null}
+        colormap="rdbu_r"
+        value={{ ...colorbarSettings("minmax"), scale: "gamma" }}
+        onChange={() => undefined}
+        defaultAuto="minmax"
+        symmetric
+      />
+    )
+    const scale = byRole("combobox", "Scale")[0]
+    expect(scale?.textContent).toContain("Linear")
+    expect(document.querySelector('input[aria-label="Gamma"]')).toBeNull()
+    await click(scale)
+    const options = byRole("option")
+    expect(options.map((option) => option.textContent)).toEqual([
+      "Linear",
+      "Log (linear only for signed)",
+      "Square root (linear only for signed)",
+      "Gamma (linear only for signed)",
+    ])
+    for (const option of options.slice(1)) {
+      expect(option.getAttribute("aria-disabled")).toBe("true")
+    }
+  })
+
   it("keeps the gamma field's text while typed and commits it on Enter or blur, clamped", async () => {
     const seen: number[] = []
     const field = await renderGamma(seen)

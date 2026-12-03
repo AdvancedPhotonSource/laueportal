@@ -52,9 +52,11 @@ export {
   COLORMAP_LABELS,
   colormapPixels,
   colormapRgb,
+  DIVERGING_COLORMAPS,
   FRAME_COLORMAPS,
   MAP_PALETTES,
   type ColormapName,
+  type DivergingColormap,
   type FrameColormap,
   type MapPalette,
 } from "./color/colormaps"
@@ -78,6 +80,8 @@ export {
 } from "./color/scale"
 export { ColorBar, type ColorBarProps } from "./colorbar/ColorBar"
 export {
+  appliedScale,
+  appliedSettings,
   AUTO_RANGES,
   colorbarSettings,
   colorScaleOf,
@@ -85,6 +89,7 @@ export {
   MAP_AUTO_RANGE,
   readColorbarSettings,
   resolveRange,
+  symmetricRange,
   type AutoRangeId,
   type ColorbarSettings,
   type Range,

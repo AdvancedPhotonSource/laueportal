@@ -85,7 +85,7 @@ def test_list_jobs_returns_every_job_newest_first(client: TestClient) -> None:
     by_id = {row["job_id"]: row for row in body["rows"]}
     assert by_id[1] == {
         "job_id": 1,
-        "run": {"kind": "reconstruction", "id": 1, "label": "R1"},
+        "run": {"kind": "reconstruction", "id": 1, "label": "R1", "indexing_id": None},
         "author": "alice",
         "status": "finished",
         "phase": "finished",
@@ -107,7 +107,7 @@ def test_list_jobs_returns_every_job_newest_first(client: TestClient) -> None:
     }
     assert by_id[6] == {  # a remote run that failed on the APS cluster
         "job_id": 6,
-        "run": {"kind": "indexing", "id": 2, "label": "I2"},
+        "run": {"kind": "indexing", "id": 2, "label": "I2", "indexing_id": None},
         "author": "bob",
         "status": "failed",
         "phase": "failed",
@@ -130,7 +130,7 @@ def test_list_jobs_returns_every_job_newest_first(client: TestClient) -> None:
     queued_remote = by_id[3]
     keys = ("run", "status", "target", "execution", "dm_state", "scan_number")
     assert [queued_remote[key] for key in keys] == [
-        {"kind": "reconstruction", "id": 3, "label": "R3"},
+        {"kind": "reconstruction", "id": 3, "label": "R3", "indexing_id": None},
         "queued",
         "crux",
         "ALCF",

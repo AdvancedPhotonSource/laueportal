@@ -110,20 +110,50 @@ export function autoRange(
   return hi - lo >= minGap(dist, domain) ? [lo, hi] : domain
 }
 
+/** A range made symmetric around 0: [-m, m], m the larger magnitude of its ends. */
+export function symmetricRange(range: Range): Range {
+  const m = Math.max(Math.abs(range[0]), Math.abs(range[1]))
+  return m > 0 ? [-m, m] : [-1, 1]
+}
+
 /**
- * The range the settings give for the data: the automatic one, or the user's as given (typed, or
- * kept across frames: never clamped to this frame's data, so frames compare by colour). On the log
- * scale a minimum at or below zero starts at the data's smallest positive value, when that lies
- * below the maximum. A user's range that is not min < max falls back to min–max.
+ * The scale a colorbar applies: linear for a symmetric (signed, diverging) colorbar, whatever is
+ * stored, since log, sqrt and gamma move 0 off the palette's middle (log has no negative values).
+ */
+export function appliedScale(kind: ScaleKind, symmetric: boolean): ScaleKind {
+  return symmetric ? "linear" : kind
+}
+
+/** The settings as a colorbar applies them (`appliedScale`). */
+export function appliedSettings(
+  settings: ColorbarSettings,
+  symmetric: boolean
+): ColorbarSettings {
+  const scale = appliedScale(settings.scale, symmetric)
+  return scale === settings.scale ? settings : { ...settings, scale }
+}
+
+/**
+ * The range the settings give for the data: the automatic one (symmetric around 0, on the linear
+ * scale, when `symmetric` is set), or the user's as given (typed, or kept across frames: never clamped to
+ * this frame's data, so frames compare by colour). On the log scale a minimum at or below zero
+ * starts at the data's smallest positive value, when that lies below the maximum. A user's range
+ * that is not min < max falls back to min–max.
  */
 export function resolveRange(
   settings: ColorbarSettings,
-  dist: Distribution
+  dist: Distribution,
+  symmetric = false
 ): Range | null {
-  const { auto, min, max, scale } = settings
-  if (auto) return autoRange(dist, auto, scale)
+  const { auto, min, max } = settings
+  const scale = appliedScale(settings.scale, symmetric)
+  if (auto) {
+    const range = autoRange(dist, auto, scale)
+    return range && symmetric ? symmetricRange(range) : range
+  }
   if (!(min < max) || !Number.isFinite(min) || !Number.isFinite(max)) {
-    return autoRange(dist, "minmax", scale)
+    const range = autoRange(dist, "minmax", scale)
+    return range && symmetric ? symmetricRange(range) : range
   }
   if (scale === "log" && !(min > 0) && dist.minPositive < max) {
     return [dist.minPositive, max]

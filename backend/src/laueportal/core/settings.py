@@ -499,6 +499,12 @@ class CalibrationSettings(_Section):
     calibrates but cannot save."""
 
 
+class StrainSettings(_Section):
+    workers: int = Field(default=4, gt=0)
+    """The worker processes a strain run fits its patterns in (lauelab's ``StrainRefiner.refine_scan``). A strain run
+    takes the worker's strain slot, beside its batch slot (``jobs.dispatch``)."""
+
+
 class RemoteSection(_Section):
     """Remote execution through DM. Off unless enabled.
 
@@ -620,6 +626,7 @@ class Settings(BaseSettings):
     reconstruction: ReconstructionSettings = Field(default_factory=ReconstructionSettings)
     laue_matching: LaueMatchingSettings = Field(default_factory=LaueMatchingSettings)
     calibration: CalibrationSettings = Field(default_factory=CalibrationSettings)
+    strain: StrainSettings = Field(default_factory=StrainSettings)
     remote: RemoteSection = Field(default_factory=RemoteSection)
     live: LiveSettings = Field(default_factory=LiveSettings)
 

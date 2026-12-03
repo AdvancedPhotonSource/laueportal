@@ -64,8 +64,9 @@ export const ListJobsResponse = zod.object({
   "phase": zod.union([zod.string(),zod.null()]).describe('The finer execution phase (``created``, ``published``, ``queued``, ``running``, ``finalizing``, then\n``finished``, ``failed``, ``cancelled`` or ``interrupted``).'),
   "run": zod.union([zod.object({
   "id": zod.int(),
-  "kind": zod.enum(['indexing', 'reconstruction']).describe('What a job runs: an indexing run (``I12``) or a reconstruction run (``R3``).'),
-  "label": zod.string().describe('``I`` (indexing) or ``R`` (reconstruction) and the run\'s ID.')
+  "indexing_id": zod.union([zod.int(),zod.null()]).optional().describe('A strain run\'s indexing run (``I<id>``), whose viewer shows the strain run; null for the other kinds.'),
+  "kind": zod.enum(['indexing', 'reconstruction', 'strain']).describe('What a job runs: an indexing run (``I12``), a reconstruction run (``R3``) or a strain run (``S4``).'),
+  "label": zod.string().describe('``I`` (indexing), ``R`` (reconstruction) or ``S`` (strain) and the run\'s ID.')
 }).describe('The run a job executes, for links and labels: kind, ID and label (``I12``, ``R3``).'),zod.null()]).describe('The run the job executes (``I12``, ``R3``); null for a job without one. It filters as text on its label\n(e.g. ``equals`` ``I12``, ``startsWith`` ``R``) and does not sort.'),
   "scan_number": zod.union([zod.int(),zod.null()]).describe('The run\'s scan (the Scan ID); null for an unlinked run.'),
   "start_time": zod.union([zod.iso.datetime({"offset":true}),zod.null()]).describe('When the run started; null until it does.'),
@@ -104,7 +105,7 @@ export const GetJobResponse = zod.object({
   "artifacts": zod.array(zod.object({
   "name": zod.string().describe('The artifact\'s name (``results``, ``xml``, ``reconstruction``): artifacts are served by it.'),
   "path": zod.string().describe('Where the run recorded it (shown, never requested by path).'),
-  "viewer": zod.union([zod.enum(['indexing_results', 'reconstruction']).describe('The page that views an artifact.'),zod.null()]).describe('The page that views it (for a link); null when none does (the Output XML).')
+  "viewer": zod.union([zod.enum(['indexing_results', 'reconstruction', 'strain']).describe('The page that views an artifact.'),zod.null()]).describe('The page that views it (for a link); null when none does (the Output XML).')
 }).describe('An output the run published (``run.json``\'s ``artifacts``, or an indexation\'s recorded results).')).describe('By name.'),
   "execution": zod.union([zod.object({
   "finished_at": zod.union([zod.string(),zod.null()]),
@@ -168,8 +169,9 @@ export const GetJobResponse = zod.object({
   "folder": zod.union([zod.string(),zod.null()]).describe('The folder the files arrive in (a follower\'s: its wire run\'s).'),
   "follows": zod.union([zod.object({
   "id": zod.int(),
-  "kind": zod.enum(['indexing', 'reconstruction']).describe('What a job runs: an indexing run (``I12``) or a reconstruction run (``R3``).'),
-  "label": zod.string().describe('``I`` (indexing) or ``R`` (reconstruction) and the run\'s ID.')
+  "indexing_id": zod.union([zod.int(),zod.null()]).optional().describe('A strain run\'s indexing run (``I<id>``), whose viewer shows the strain run; null for the other kinds.'),
+  "kind": zod.enum(['indexing', 'reconstruction', 'strain']).describe('What a job runs: an indexing run (``I12``), a reconstruction run (``R3``) or a strain run (``S4``).'),
+  "label": zod.string().describe('``I`` (indexing), ``R`` (reconstruction) or ``S`` (strain) and the run\'s ID.')
 }).describe('The run a job executes, for links and labels: kind, ID and label (``I12``, ``R3``).'),zod.null()]).describe('`run`: the live wire run it follows.'),
   "follows_job_id": zod.union([zod.int(),zod.null()]).describe('`run`: that run\'s job.'),
   "source": zod.union([zod.enum(['daq', 'notify', 'run']),zod.null()]).describe('`daq` (DM\'s file catalog for a DAQ), `notify` (`laueportal live notify`) or `run` (a live wire run\'s completed\npoints); null unless `live.json` was read (`source_state`).'),
@@ -207,8 +209,9 @@ export const GetJobResponse = zod.object({
 }).describe('Where a remote run executes and DM\'s view of it, and for a ``crux`` run where it is (its remote observation). Its\nprogress counters update when the results return; the heartbeat check does not apply.'),zod.null()]).describe('Null for a local run.'),
   "run": zod.union([zod.object({
   "id": zod.int(),
-  "kind": zod.enum(['indexing', 'reconstruction']).describe('What a job runs: an indexing run (``I12``) or a reconstruction run (``R3``).'),
-  "label": zod.string().describe('``I`` (indexing) or ``R`` (reconstruction) and the run\'s ID.')
+  "indexing_id": zod.union([zod.int(),zod.null()]).optional().describe('A strain run\'s indexing run (``I<id>``), whose viewer shows the strain run; null for the other kinds.'),
+  "kind": zod.enum(['indexing', 'reconstruction', 'strain']).describe('What a job runs: an indexing run (``I12``), a reconstruction run (``R3``) or a strain run (``S4``).'),
+  "label": zod.string().describe('``I`` (indexing), ``R`` (reconstruction) or ``S`` (strain) and the run\'s ID.')
 }).describe('The run a job executes, for links and labels: kind, ID and label (``I12``, ``R3``).'),zod.null()]).describe('The run the job executes (``I12``, ``R3``); null for a job without one.'),
   "scan_number": zod.union([zod.int(),zod.null()]).describe('The run\'s scan (the Scan ID); null for an unlinked run.'),
   "start_time": zod.union([zod.iso.datetime({"offset":true}),zod.null()]),
@@ -429,8 +432,9 @@ export const CreateLiveRunsResponse = zod.object({
   "queue_id": zod.union([zod.string(),zod.null()]).describe('The run\'s queue ID (`run_<job_id>`) for a local run, DM\'s processing job ID for a remote one; null when the\nrun was not queued.'),
   "run": zod.object({
   "id": zod.int(),
-  "kind": zod.enum(['indexing', 'reconstruction']).describe('What a job runs: an indexing run (``I12``) or a reconstruction run (``R3``).'),
-  "label": zod.string().describe('``I`` (indexing) or ``R`` (reconstruction) and the run\'s ID.')
+  "indexing_id": zod.union([zod.int(),zod.null()]).optional().describe('A strain run\'s indexing run (``I<id>``), whose viewer shows the strain run; null for the other kinds.'),
+  "kind": zod.enum(['indexing', 'reconstruction', 'strain']).describe('What a job runs: an indexing run (``I12``), a reconstruction run (``R3``) or a strain run (``S4``).'),
+  "label": zod.string().describe('``I`` (indexing), ``R`` (reconstruction) or ``S`` (strain) and the run\'s ID.')
 }).describe('The run a job executes, for links and labels: kind, ID and label (``I12``, ``R3``).'),
   "status": zod.enum(['queued', 'running', 'finished', 'failed', 'cancelled']).describe('The job\'s status after the submission: `queued` once it is on its target\'s queue, `failed` when its\npublication or its queueing failed (`failure` says why).'),
   "target": zod.string().describe('Where the run executes: `local`, or the remote `aps` or `crux`, reached through DM (`jobs.backends`).')
@@ -524,8 +528,9 @@ export const GetLiveSessionResponse = zod.object({
   "n_succeeded": zod.int().describe('The inputs processed without error.'),
   "run": zod.union([zod.object({
   "id": zod.int(),
-  "kind": zod.enum(['indexing', 'reconstruction']).describe('What a job runs: an indexing run (``I12``) or a reconstruction run (``R3``).'),
-  "label": zod.string().describe('``I`` (indexing) or ``R`` (reconstruction) and the run\'s ID.')
+  "indexing_id": zod.union([zod.int(),zod.null()]).optional().describe('A strain run\'s indexing run (``I<id>``), whose viewer shows the strain run; null for the other kinds.'),
+  "kind": zod.enum(['indexing', 'reconstruction', 'strain']).describe('What a job runs: an indexing run (``I12``), a reconstruction run (``R3``) or a strain run (``S4``).'),
+  "label": zod.string().describe('``I`` (indexing), ``R`` (reconstruction) or ``S`` (strain) and the run\'s ID.')
 }).describe('The run a job executes, for links and labels: kind, ID and label (``I12``, ``R3``).'),zod.null()]),
   "status": zod.enum(['queued', 'running', 'finished', 'failed', 'cancelled']).describe('A run\'s status in the API (lower-case strings); the ``job`` table stores\n``jobs.state.JobStatus``\'s integers.'),
   "stop_requested": zod.boolean().describe('A stop (Stop seals the session) is requested and the run has not ended yet.'),
@@ -589,8 +594,9 @@ export const PrefillProgramQueryParams = zod.object({
 export const PrefillProgramResponse = zod.object({
   "clone_of": zod.union([zod.object({
   "id": zod.int(),
-  "kind": zod.enum(['indexing', 'reconstruction']).describe('What a job runs: an indexing run (``I12``) or a reconstruction run (``R3``).'),
-  "label": zod.string().describe('``I`` (indexing) or ``R`` (reconstruction) and the run\'s ID.')
+  "indexing_id": zod.union([zod.int(),zod.null()]).optional().describe('A strain run\'s indexing run (``I<id>``), whose viewer shows the strain run; null for the other kinds.'),
+  "kind": zod.enum(['indexing', 'reconstruction', 'strain']).describe('What a job runs: an indexing run (``I12``), a reconstruction run (``R3``) or a strain run (``S4``).'),
+  "label": zod.string().describe('``I`` (indexing), ``R`` (reconstruction) or ``S`` (strain) and the run\'s ID.')
 }).describe('The run a job executes, for links and labels: kind, ID and label (``I12``, ``R3``).'),zod.null()]).describe('The run whose parameters were copied (a clone: an indexing run on the LaueGo form, a reconstruction on the\nwire form); null when the values come from a scan or a reconstruction as the source, or from the defaults.'),
   "kind": zod.enum(['lauego', 'laue_matching', 'wire']),
   "schema_id": zod.string().describe('The parameter schema the values are for (`lauego/v1`, `wire/v1`).'),

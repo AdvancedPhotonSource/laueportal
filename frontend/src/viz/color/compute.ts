@@ -65,6 +65,11 @@ export interface DistributionState {
   error: string | null
   /** Computes the current data's distribution again, in the page. The ColorBar's `onRetry`. */
   retry: () => void
+  /**
+   * The distribution is the current data's (not the previous array's, kept while the current
+   * one's is computed). A view whose values change meaning (another quantity) waits for it.
+   */
+  matches: boolean
 }
 
 /**
@@ -110,5 +115,6 @@ export function useDistribution(
     distribution: data ? state.distribution : null,
     error: data && state.of === data ? state.error : null,
     retry,
+    matches: Boolean(data) && state.of === data && state.distribution !== null,
   }
 }

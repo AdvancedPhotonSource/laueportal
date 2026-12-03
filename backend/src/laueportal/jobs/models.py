@@ -10,7 +10,7 @@ The table, column and attribute names are v1's (``dde1bde``, plus ``3ad1557``'s 
 revision 0002). Timestamps are UTC (``UTCDateTime``) since revision 0005; get them from ``core.timeutil.utcnow()``.
 Revision 0007 added ``job.moved_to_front_at``, the job process columns, and the tables
 ``idempotency_key`` (``IdempotencyKey``) and ``worker`` (``Worker``); revision 0008 v1 ``cb1159c``'s
-``job.remote_observation``.
+``job.remote_observation``; revision 0010 the table ``strain_run`` (``strain.models``).
 """
 
 from datetime import datetime
@@ -25,6 +25,7 @@ from laueportal.core.timeutil import UTCDateTime
 if TYPE_CHECKING:
     from laueportal.indexing.models import IndexingRun
     from laueportal.reconstruction.models import ReconstructionRun
+    from laueportal.strain.models import StrainRun
 
 
 class Job(Base):
@@ -96,6 +97,7 @@ class Job(Base):
     # Parent of:
     reconstruction_run: Mapped["ReconstructionRun | None"] = relationship(back_populates="job", uselist=False)
     indexing_run: Mapped["IndexingRun | None"] = relationship(back_populates="job", uselist=False)
+    strain_run: Mapped["StrainRun | None"] = relationship(back_populates="job", uselist=False)
 
 
 class IdempotencyKey(Base):
@@ -146,3 +148,4 @@ class Worker(Base):
 # Nothing has to import laueportal.models first.
 import laueportal.indexing.models  # noqa: E402, F401
 import laueportal.reconstruction.models  # noqa: E402, F401
+import laueportal.strain.models  # noqa: E402, F401

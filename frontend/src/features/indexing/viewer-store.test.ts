@@ -9,7 +9,12 @@ import {
   VIEWER_STORE_KEY,
   VIEWER_STORE_VERSION,
 } from "./viewer-store"
-import { DEFAULT_DETECTOR, DEFAULT_MAP, DEFAULT_POLE } from "./viewer-slices"
+import {
+  DEFAULT_DETECTOR,
+  DEFAULT_MAP,
+  DEFAULT_POLE,
+  DEFAULT_STRAIN,
+} from "./viewer-slices"
 
 function memoryStorage(entries: Record<string, string> = {}) {
   const values = new Map(Object.entries(entries))
@@ -104,9 +109,16 @@ describe("the indexing viewer's store", () => {
       pole: state.pole,
       detector: state.detector,
     }).toEqual(expected)
+    // A slice added since (the Strain tab's) takes its defaults.
+    expect(state.strain).toEqual(DEFAULT_STRAIN)
     // Stored again as version 2, under the same key (as JSON: an automatic range's NaN is null).
     expect(storedValue(storage)).toEqual(
-      JSON.parse(JSON.stringify({ state: expected, version: 2 }))
+      JSON.parse(
+        JSON.stringify({
+          state: { ...expected, strain: DEFAULT_STRAIN },
+          version: 2,
+        })
+      )
     )
   })
 
@@ -279,6 +291,52 @@ describe("the indexing viewer's store", () => {
       },
     })
     expect(pole).toEqual({ ...DEFAULT_POLE, scheme: "ipf" })
+  })
+
+  it("keeps the strain colouring and the Strain panel, ignoring an older shared-filter switch", () => {
+    const storage = memoryStorage({
+      [VIEWER_STORE_KEY]: stored(
+        {
+          map: { panel: "strain" },
+          strain: { quantity: "e3", frame: "crystal", shareFilter: true },
+        },
+        VIEWER_STORE_VERSION
+      ),
+    })
+    const store = createIndexingViewerStore(storage)
+    const { map, strain } = store.getState()
+    expect(map.panel).toBe("strain")
+    expect(strain).toEqual({
+      ...DEFAULT_STRAIN,
+      quantity: "e3",
+      frame: "crystal",
+    })
+    store.getState().setStrain({ quantity: "exy" })
+    store.getState().setStrainColorbar("exy", {
+      auto: null,
+      min: -2,
+      max: 2,
+      scale: "linear",
+      gamma: 1,
+    })
+    expect(store.getState().strain).toEqual({
+      quantity: "exy",
+      frame: "crystal",
+      colorbars: {
+        exy: { auto: null, min: -2, max: 2, scale: "linear", gamma: 1 },
+      },
+    })
+  })
+
+  it("keeps the last Indexing colour for this session only, never stored or linked", () => {
+    const storage = memoryStorage()
+    const store = createIndexingViewerStore(storage)
+    expect(store.getState().lastIndexingColor).toBe("cubic_ipf")
+    store.getState().setLastIndexingColor("goodness")
+    expect(store.getState().lastIndexingColor).toBe("goodness")
+    store.getState().setMap({ markerSize: 12 })
+    expect(storage.getItem(VIEWER_STORE_KEY)).not.toContain("lastIndexingColor")
+    expect(Object.keys(DEFAULT_SETTINGS)).not.toContain("lastIndexingColor")
   })
 
   it("keeps the detector view's settings, a typed range with them, and checks each field", () => {

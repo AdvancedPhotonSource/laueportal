@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from laueportal.jobs.models import Job
     from laueportal.reconstruction.models import ReconstructionRun
     from laueportal.scans.models import Metadata
+    from laueportal.strain.models import StrainRun
 
 
 INDEXING_METHODS = ("lauego", "laue_matching")
@@ -73,6 +74,8 @@ class IndexingRun(Base):
         single_parent=True,
         uselist=False,
     )
+
+    strain_runs: Mapped[list["StrainRun"]] = relationship(back_populates="indexing")
 
     def __repr__(self) -> str:
         return f"Indexing I{self.id} ({self.method})"
@@ -187,3 +190,4 @@ class Conversion(Base):
 import laueportal.jobs.models  # noqa: E402, F401
 import laueportal.reconstruction.models  # noqa: E402, F401
 import laueportal.scans.models  # noqa: E402, F401
+import laueportal.strain.models  # noqa: E402, F401

@@ -252,6 +252,7 @@ export {
   decodeMapFields,
   decodeMapProduct,
   decodePoleFigureProduct,
+  decodeStrainFields,
   useCalibrationFrame,
   useDetectorFrame,
   useMapFields,
@@ -259,6 +260,7 @@ export {
   usePoleFigureProduct,
   useReconstructionFrame,
   useReconstructionReference,
+  useStrainFields,
   type DepthFrame,
   type MapField,
   type MapFields,
@@ -267,6 +269,7 @@ export {
   type PoleFigureProduct,
   type PoleFigureProductMeta,
   type ProductColors,
+  type StrainFields,
 } from "./products"
 export {
   getGetIndexingLegendUrl,
@@ -305,6 +308,39 @@ export type {
   DetectorPattern,
   IndexedPeak,
   SimulatedReflection,
+} from "./generated/model"
+
+// the indexing viewer's Strain tab: an indexing run's strain runs (polled while one is queued or
+// running), a run's validation (a POST read as a query, keyed under its URL), Refine 1 and creation
+// (the Idempotency-Key through the request options), and a strain run's map and fit details
+export {
+  getGetStrainMapQueryKey,
+  getListStrainRunsQueryKey,
+  getValidateStrainRunUrl,
+  useCreateStrainRun,
+  useGetStrainMap,
+  useGetStrainPoint,
+  useListStrainRuns,
+  useRefineStrainPattern,
+  validateStrainRun,
+} from "./generated/endpoints"
+export {
+  GetStrainMapFrame,
+  GetStrainMapQuantity,
+  StrainArtifactState,
+  StrainParamsV1Coordinates,
+} from "./generated/model"
+export type {
+  GetStrainMapParams,
+  StrainArtifact,
+  StrainJob,
+  StrainMap,
+  StrainParamsV1,
+  StrainPoint,
+  StrainReflection,
+  StrainRunItem,
+  StrainSummary,
+  StrainValidation,
 } from "./generated/model"
 
 // files (the roots-restricted path picker)

@@ -115,6 +115,18 @@ describe("clickPole and resetPole", () => {
     expect(resetPole(stored).color).toBe(MapColor.cubic_ipf)
   })
 
+  it("restores the Strain colour after a reset", () => {
+    const set = clickPole(7, null, first, "strain")
+    expect(set.color).toBe(MapColor.pole_hsv)
+    expect(set.reference?.previousColor).toBe("strain")
+    if (!set.reference) throw new Error("no reference")
+    expect(resetPole(set.reference).color).toBe("strain")
+    // Stored and read back, it is still the colour to restore.
+    expect(
+      readPole({ reference: set.reference }).reference?.previousColor
+    ).toBe("strain")
+  })
+
   it("keeps the map in misorientation, whose hint asks for the reference", () => {
     expect(clickPole(7, null, first, MapColor.misorientation)).toMatchObject({
       reference: { pattern: { step: 4 }, previousColor: MapColor.cubic_ipf },

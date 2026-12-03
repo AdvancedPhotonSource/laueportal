@@ -123,7 +123,8 @@ been checked against Igor's own test data and its error function, but not yet ag
 **Indexing results:** open an I… link (Indexations, a scan's page, or the job page).
 
 - **Parameters:** the run's values, in the create form's sections and order.
-- **Color Map:** the map in 8 colour modes, in 2D or 3D. The strip above it switches 2D and 3D and chooses the axes,
+- **Color Map:** the map in 8 colour modes, or coloured by a strain run ([Refine strain](#refine-strain)), in 2D or
+  3D. The strip above it switches 2D and 3D and chooses the axes,
   the marker size and the colour of non-indexed points; 2D and 3D keep their own axes. By default the 2D view plots X
   motor against H, and the 3D view X lab, Y lab and Z lab, or X motor, Y motor and Z motor when the results have no
   depths (so no Z lab). The colour mode, its settings and its legend are on the left, with the clicked point's
@@ -142,7 +143,7 @@ been checked against Igor's own test data and its error function, but not yet ag
   **Use as selection** makes the kept records' patterns the selection, as a box selection does, so the Pole Figure
   and its statistics show them; in 3D, **Clear selection** beside it clears it. The steps and the clip apply in 2D and 3D alike, are kept
   with your settings and go into **Copy link to this view**.
-- **Crystal** (the other tab of that panel): the clicked point's unit cell in beamline coordinates (X, Y up, Z
+- **Crystal** (the second tab of that panel): the clicked point's unit cell in beamline coordinates (X, Y up, Z
   along the beam), drawn from its pattern's reciprocal lattice (a\*, b\*, c\*). Orientation indexing keeps the
   crystal's nominal cell, so the box is that cell, oriented as indexed; the tab shows a **Nominal** row beside a, b,
   c and α, β, γ only when the results hold a refined lattice that differs from it. Drag to turn the view about the
@@ -152,13 +153,15 @@ been checked against Igor's own test data and its error function, but not yet ag
   **Rotation** is the rotation from the crystal's reference cell (c along Z, b in the YZ plane) about a lab axis; for
   a cubic or hexagonal crystal it is the smallest of its equivalent rotations, as in the Pole Figure's
   misorientation, and a, b, c are labelled to match. **Beam ∥** and **Up ∥** are the crystal directions along the
-  beam and up. A step with several patterns offers each one. A click on a point keeps whichever tab is open. Collapse
-  the panel to a strip with the arrow; the portal keeps your choice.
+  beam and up. A step with several patterns offers each one. **Strain**, the third tab, shows a strain run's fits
+  ([Refine strain](#refine-strain)). A click on a point keeps whichever tab is open. Collapse the panel to a strip with
+  the arrow; the portal keeps your choice.
 - **Pole Figure:** set the HKL and click **Update**. Click a pole to centre the colours on it; draw a lasso or box
   to see the misorientation statistics, highlighted on the map.
 - **Detector View:** a step's detector image with its overlays (detected, indexed, simulated peaks, hkl labels).
   Previous and Next move through the steps.
 - **Peaks** and **Patterns:** the tables, filtered and sorted on the server.
+- **Strain:** the run's strain runs and the form for a new one ([Refine strain](#refine-strain)).
 - The scope bar above the tabs limits what is shown (pattern 0 only, a minimum number of peaks).
 - If the run has only an Output XML, the bar above offers to convert it to `output.h5`; if its folder has several
   XML files, choose one there.
@@ -173,6 +176,64 @@ been checked against Igor's own test data and its error function, but not yet ag
 
 Both viewers keep your settings in this browser. **Copy link to this view** copies a link that opens exactly what
 you see.
+
+## Refine strain
+
+The indexing viewer's **Strain** tab refines the deviatoric strain of an indexing run's patterns from its `output.h5`
+(lauelab's fit, normalized to the reference volume; hydrostatic strain is not part of it). Each strain run `S<id>`
+writes a `strain.h5` in its own folder and keeps its form.
+
+1. **New Strain** opens the form (it is open while the run has no strain run). **Coordinates** is the frame of the
+   stored tensor; every file also stores the beamline and crystal ones. **Patterns:** Best fits the first pattern of
+   each frame, All every pattern. **Residual cutoff (°)** (0.5) leaves out of the reported fit the reflections whose
+   residual, in the fit to all of them, exceeds it; blank keeps every reflection. **Min reflections** (5): when the
+   cutoff would leave fewer, the fit keeps all of them and is marked **Trim skipped**. **Fit mask** marks the fitted
+   cell parameters (a, b, α, β, γ by default): at least one, and at least one of a, b, c held. **Overrides:** a
+   reference cell (six numbers: a, b, c in nm, α, β, γ in degrees, the angles making a cell: each below 180° and the
+   sum of the other two, together below 360°) instead of the crystal file's, a geometry file
+   instead of the one the results embed, a crystal file instead of the indexing run's.
+2. The form is checked after each change: **Fits** is the number of patterns a run would fit, with the errors and
+   warnings (LaueMatching results get one: their peaks are centroids, not fitted shapes). **Run Strain** is off while
+   the check runs and while the form has errors.
+3. **Refine 1** fits one step and pattern now with the form's values (and a **Depth (µm)** for this fit alone; a run
+   uses each frame's stored depth) and shows its details beside the form. Nothing is stored.
+4. **Run Strain** queues the run. The worker runs one strain run at a time, beside the batch run; a live session holds
+   it (**Held**). The **Strain Runs** table lists the runs, newest first: their status, settings (patterns, cutoff,
+   fit mask, coordinates), converged and total fits, median von Mises strain and job. **Stop Run** stops a queued or
+   running one; **View on Color Map** opens a finished one.
+
+A finished run's fits colour the **Color Map**: under **Color**, switch the source from **Indexing** to **Strain**
+(possible once a run has finished; **Indexing** returns to the mode you had, also after a visit to the Strain tab).
+Choose the **Run** (`S<id>` and its label; the URL and **Copy link to this view** name it), the **Quantity**: von Mises and maximum shear, the principal strains (ε₁ ≥ ε₂ ≥ ε₃), the tensor components (in
+the **Beamline**, **Crystal** or **Sample** **Frame**) or the fit quality (RMS of the kept and of all reflections, kept
+reflections, trim skipped). **Manage…** opens the Strain tab. Strain is shown in ×10⁻³. Each record of the map takes
+the fit of its step and pattern; a record without one is drawn as not indexed, and its readout says **not refined**.
+Signed quantities use a blue–white–red scale centred on 0 while the range is automatic (5–95 % by default), always on
+the linear scale (Log, Square root and Gamma would move 0 off the white middle); a range you set applies as given. A
+tensor component's colorbar names the frame of the map drawn. The axes, 2D and 3D, **Clip & Filter**, the bar under the plot and the selection shared with
+the Pole Figure work as for any colour mode.
+
+With a finished run, **Clip & Filter**'s filter steps also take the run's fields, in any colour mode (Cubic IPF kept to
+the fits with RMS Kept ≤ 0.05°, say): **Strain quality** (RMS Kept and RMS All in degrees, Kept Reflections, Condition
+Number, and Trim Skipped and Converged as 0 or 1), **Strain** (Von Mises, Max Shear, ε₁, ε₂, ε₃) and **Strain tensor**
+(εxx to εyz in the **Frame** chosen under **Color**, named in the step, as in εxy (Crystal)). Strain is typed and shown
+in ×10⁻³, as on the colorbar. A record without a fit has none of these values. A line above the steps names the run
+the fields come from: in the Strain colour, the run shown when it is finished; beside an Indexing colour, that run when
+it is finished, else the newest finished run. While a strain step is on, the URL names that run (a run the indexing run
+does not have is replaced). **Add step** in the Strain colour starts with RMS Kept. A step whose fields are not there
+yet (loading, another frame loading, no finished run) applies to nothing: its count is —, and **Use as selection** stays
+off until every step that is on applies. A fields read that failed shows its error above the steps, with **Retry**.
+
+The side panel's **Strain** tab shows the run's counts and medians (beside any colour; the URL then names the run too)
+and, for a clicked point, its fit: its status, its
+strains, its tensor and its reflections. **Δθ₀** is the residual in the fit to all reflections, which the cutoff
+compares, **Δθ** the residual in the reported fit, and each reflection is **Kept** or **Trimmed**. A step with several
+fits (overlapping grains at one position) offers each pattern; the pattern chosen is kept in the URL and in a copied
+link. While the scope shows pattern 0 only, the tab says how
+many of the run's fits the map shows; **Load all patterns** turns that scope off.
+
+In the Run Monitor, on the job page and on the status page, `S<id>` opens the run's Strain tab; the job page's
+`strain` file opens the Color Map coloured by the run.
 
 ## Run a live session
 
@@ -262,10 +323,10 @@ Open **Run Monitor**. It lists every job, newest first, and updates by itself.
 - Click a job ID for its page: its details, progress, files, failed inputs and log. **Stop Run** is there too.
 
 The status page (`/`) shows the database, the worker and its threads (the dispatcher, the reconciler and the remote
-poller: OK, Late or Off), the queue with the next five runs or conversions it starts and the live slots in use (of
+poller: OK, Late or Off), the queue with the next five runs or conversions it starts, the live slots in use (of
 two: a live run takes one; while a live run is queued or running, no local batch run or conversion starts, and a
-running one is stopped: a run ends Cancelled, re-run it by Clone; a conversion fails, convert again), and the active
-runs.
+running one is stopped: a run ends Cancelled, re-run it by Clone; a conversion fails, convert again) and the strain
+slot in use (of one), and the active runs.
 
 Beside the portal's name, the navbar shows the worker's state as a link to the status page: a muted green dot while
 the worker runs, a grey ring until the API answers the first check, and a tinted label when the worker or the API is

@@ -23,7 +23,7 @@ for part in "$@"; do
 done
 
 # Pins (bump deliberately).
-LAUELAB_COMMIT=daf8225e7e4b1ae1dcf89cab0ee52118f71e8438
+LAUELAB_COMMIT=96a9b4fbaf8b242c0e1f2c97c517e909ad4b5c5e
 LAUELAB_URL="git+https://github.com/AdvancedPhotonSource/lauelab.git@$LAUELAB_COMMIT"
 PNPM_VERSION=12.10.1
 PNPM_SHA256=502a275984a4cd01e5579ac72049a241091cac5118e44becf84951130c3e079e   # pnpm-linux-x64.tar.gz
@@ -135,8 +135,10 @@ EOF
   "$PY" -c "import lauelab, lauelab.visualization
 from lauelab.indexing import merge_results_files, merge_xml_files, read_frame
 from lauelab.reconstruct import PreparedScan
+from lauelab.strain import StrainDataset, StrainRefiner
 assert all(hasattr(PreparedScan, name) for name in ('add', 'outcomes', 'export_state', 'restore')), 'no incremental PreparedScan'
-print('    lauelab imports OK (with the merge and live APIs)')"
+assert hasattr(StrainRefiner, 'refine_scan'), 'no StrainRefiner.refine_scan'
+print('    lauelab imports OK (with merge, live, and strain v2 APIs)')"
 
   # 5. Backend (editable) ------------------------------------------------------------
   step "backend (editable)"

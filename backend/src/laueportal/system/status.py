@@ -244,16 +244,18 @@ def collect_health(settings: Settings, engine: Engine) -> Health:
 
 def queue_counts(session: Session) -> QueueCounts:
     """The queue's counts from the job and conversion tables, on the dispatcher's own predicates
-    (``jobs.order``), and the live slots in use (its Running live runs)."""
+    (``jobs.order``), and the live and strain slots in use (its Running live and strain runs)."""
     from laueportal.indexing.models import Conversion
     from laueportal.jobs.models import Job
     from laueportal.jobs.order import (
         CONVERSION_RUNNING,
         LIVE_SLOTS,
+        STRAIN_SLOTS,
         local_jobs,
         queued_conversions,
         queued_runs,
         running_live_runs,
+        running_strain_runs,
     )
     from laueportal.jobs.state import JobStatus
 
@@ -268,6 +270,8 @@ def queue_counts(session: Session) -> QueueCounts:
         queued_conversions=count(queued_conversions()),
         live_slots_in_use=count(running_live_runs()),
         live_slots=LIVE_SLOTS,
+        strain_slots_in_use=count(running_strain_runs()),
+        strain_slots=STRAIN_SLOTS,
     )
 
 
@@ -277,6 +281,7 @@ def next_up(session: Session, *, limit: int = NEXT_UP) -> list[QueuedItem]:
     from laueportal.jobs.models import Job
     from laueportal.jobs.order import CONVERT, queued_in_order
     from laueportal.reconstruction.models import ReconstructionRun
+    from laueportal.strain.models import StrainRun
 
     items = queued_in_order(session, limit=limit)
     job_ids = [key for kind, key in items if kind != CONVERT]
@@ -284,13 +289,26 @@ def next_up(session: Session, *, limit: int = NEXT_UP) -> list[QueuedItem]:
     moved: set[int] = set()
     if job_ids:
         statement = (
-            select(Job.job_id, Job.moved_to_front_at, IndexingRun.id, ReconstructionRun.id)
+            select(
+                Job.job_id,
+                Job.moved_to_front_at,
+                IndexingRun.id,
+                ReconstructionRun.id,
+                StrainRun.strain_id,
+                StrainRun.indexing_id,
+            )
             .outerjoin(IndexingRun, IndexingRun.job_id == Job.job_id)
             .outerjoin(ReconstructionRun, ReconstructionRun.job_id == Job.job_id)
+            .outerjoin(StrainRun, StrainRun.job_id == Job.job_id)
             .where(Job.job_id.in_(job_ids))
         )
-        for job_id, moved_at, indexing_id, reconstruction_id in session.execute(statement):
-            runs[job_id] = RunReference.of(indexing_id=indexing_id, reconstruction_id=reconstruction_id)
+        for job_id, moved_at, indexing_id, reconstruction_id, strain_id, parent_id in session.execute(statement):
+            runs[job_id] = RunReference.of(
+                indexing_id=indexing_id,
+                reconstruction_id=reconstruction_id,
+                strain_id=strain_id,
+                strain_indexing_id=parent_id,
+            )
             if moved_at is not None:
                 moved.add(job_id)
     return [
@@ -317,7 +335,12 @@ def _active_run(job: ActiveJob, *, stale_after_seconds: float, now: datetime) ->
         remote = RemoteRunState(target=progress.backend, dm_state=progress.external_state)
     return ActiveRun(
         job_id=progress.job_id,
-        run=RunReference.of(indexing_id=job.indexing_id, reconstruction_id=job.reconstruction_id),
+        run=RunReference.of(
+            indexing_id=job.indexing_id,
+            reconstruction_id=job.reconstruction_id,
+            strain_id=job.strain_id,
+            strain_indexing_id=job.strain_indexing_id,
+        ),
         status=RunStatus.of(progress.status),
         phase=progress.phase,
         n_inputs=progress.n_inputs,

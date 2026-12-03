@@ -4,7 +4,7 @@
 import { ApiError, MapColor, type GetIndexingPoleFigureParams } from "@/api"
 import { selectionKey, type LinkedSelection } from "@/viz"
 import { surfaceParam } from "./color-map"
-import type { Hkl } from "./viewer-search"
+import type { Hkl, MapColorMode } from "./viewer-search"
 import {
   isRestorableColor,
   type PolePattern,
@@ -71,7 +71,7 @@ export interface ClickedPole {
 /** What a click or "Reset color center" changes: the run's centre and reference, and the map's mode. */
 export interface PoleChange {
   reference: PoleReference | null
-  color: MapColor
+  color: MapColorMode
 }
 
 /**
@@ -85,7 +85,7 @@ export function clickPole(
   indexingId: number,
   reference: PoleReference | null,
   clicked: ClickedPole,
-  color: MapColor
+  color: MapColorMode
 ): PoleChange {
   const pattern = reference?.pattern
   if (
@@ -103,7 +103,7 @@ function snapTo(
   indexingId: number,
   reference: PoleReference | null,
   clicked: ClickedPole,
-  color: MapColor
+  color: MapColorMode
 ): PoleChange {
   return centred(
     indexingId,
@@ -119,7 +119,7 @@ function centred(
   reference: PoleReference | null,
   pattern: PolePattern | null,
   center: readonly [number, number],
-  color: MapColor
+  color: MapColorMode
 ): PoleChange {
   return {
     reference: {
@@ -169,7 +169,7 @@ export function setCenter(
   indexingId: number,
   reference: PoleReference | null,
   click: { pole: ClickedPole | null; point: readonly [number, number] },
-  color: MapColor
+  color: MapColorMode
 ): PoleChange {
   if (click.pole) return snapTo(indexingId, reference, click.pole, color)
   return centred(

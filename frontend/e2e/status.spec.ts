@@ -85,6 +85,7 @@ test("the status page shows the connection, the worker, the queue and the quick 
   await expect(definition(queue, "Running")).toHaveText("1")
   await expect(definition(queue, "Queued conversions")).toHaveText("1")
   await expect(definition(queue, "Live slots")).toHaveText("1/2")
+  await expect(definition(queue, "Strain slots")).toHaveText("0/1")
   const next = queue.locator("[data-item]")
   await expect(next).toHaveCount(2)
   await expect(next.nth(0)).toHaveText("1I70Conversion")

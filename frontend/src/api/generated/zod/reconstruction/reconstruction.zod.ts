@@ -98,8 +98,9 @@ export const CreateReconstructionRunResponse = zod.object({
   "queue_id": zod.union([zod.string(),zod.null()]).describe('The run\'s queue ID (`run_<job_id>`) for a local run, DM\'s processing job ID for a remote one; null when the\nrun was not queued.'),
   "run": zod.object({
   "id": zod.int(),
-  "kind": zod.enum(['indexing', 'reconstruction']).describe('What a job runs: an indexing run (``I12``) or a reconstruction run (``R3``).'),
-  "label": zod.string().describe('``I`` (indexing) or ``R`` (reconstruction) and the run\'s ID.')
+  "indexing_id": zod.union([zod.int(),zod.null()]).optional().describe('A strain run\'s indexing run (``I<id>``), whose viewer shows the strain run; null for the other kinds.'),
+  "kind": zod.enum(['indexing', 'reconstruction', 'strain']).describe('What a job runs: an indexing run (``I12``), a reconstruction run (``R3``) or a strain run (``S4``).'),
+  "label": zod.string().describe('``I`` (indexing), ``R`` (reconstruction) or ``S`` (strain) and the run\'s ID.')
 }).describe('The run a job executes, for links and labels: kind, ID and label (``I12``, ``R3``).'),
   "status": zod.enum(['queued', 'running', 'finished', 'failed', 'cancelled']).describe('The job\'s status after the submission: `queued` once it is on its target\'s queue, `failed` when its\npublication or its queueing failed (`failure` says why).'),
   "target": zod.string().describe('Where the run executes: `local`, or the remote `aps` or `crux`, reached through DM (`jobs.backends`).')

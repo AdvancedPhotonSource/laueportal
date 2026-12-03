@@ -14,6 +14,7 @@ import {
   decodeDetectorFrame,
   decodeMapProduct,
   decodePoleFigureProduct,
+  decodeStrainFields,
   fetchProduct,
   FRAME_CACHE_LIMIT,
   type MapProduct,
@@ -178,6 +179,40 @@ describe("decodePoleFigureProduct", () => {
     expect(pole.length).toBe(2)
     expect([...pole.b]).toEqual([5, 6])
     expect(pole.frameId).toEqual([7, 7])
+  })
+})
+
+describe("decodeStrainFields", () => {
+  it("decodes the fits' keys, the frame and a column per field", () => {
+    const fields = [
+      { value: "strain:rms_kept", label: "RMS Kept (deg)" },
+      { value: "strain:von_mises", label: "Von Mises" },
+      { value: "strain:exy", label: "exy" },
+    ]
+    const decoded = decodeStrainFields(
+      arrowStream(
+        {
+          frame_index: Int32Array.from([0, 1, 3]),
+          pattern_index: Int32Array.from([0, 1, 0]),
+          "strain:rms_kept": Float64Array.from([0.01, 0.02, NaN]),
+          "strain:von_mises": Float64Array.from([1e-4, 2e-4, NaN]),
+          "strain:exy": Float64Array.from([-1e-4, 0, NaN]),
+        },
+        { frame: "crystal", fields }
+      )
+    )
+    expect(decoded.length).toBe(3)
+    expect(decoded.frame).toBe("crystal")
+    expect(decoded.fields).toEqual(fields)
+    expect([...decoded.frameIndex]).toEqual([0, 1, 3])
+    expect([...decoded.patternIndex]).toEqual([0, 1, 0])
+    expect(decoded.values["strain:von_mises"]).toBeInstanceOf(Float64Array)
+    expect([...(decoded.values["strain:rms_kept"] ?? [])]).toEqual([
+      0.01,
+      0.02,
+      NaN,
+    ])
+    expect([...(decoded.values["strain:exy"] ?? [])]).toEqual([-1e-4, 0, NaN])
   })
 })
 

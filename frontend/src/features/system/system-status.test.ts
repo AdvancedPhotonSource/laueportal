@@ -166,6 +166,8 @@ describe("queueView", () => {
         queued_conversions: 1,
         live_slots_in_use: 1,
         live_slots: 2,
+        strain_slots_in_use: 1,
+        strain_slots: 1,
       },
       next_up: [
         {
@@ -190,6 +192,7 @@ describe("queueView", () => {
         { label: "Running", value: 1 },
         { label: "Queued conversions", value: 1 },
         { label: "Live slots", value: "1/2" },
+        { label: "Strain slots", value: "1/1" },
       ],
       next: [
         {

@@ -35,6 +35,7 @@ as it needs them):
 | `science/` | The lauelab boundary: result datasets and their cache (`cache.py`), viewer products, detector images, reconstruction readers and the product cache (`recon.py`), one computation per key (`once.py`), the calibration files' loading check of a live create (`calibration.py`), the Calibration page's lauelab work (`detector_calibration.py`: `lauelab.calibration`), the MPI merges, and the synthetic development data that the demo seed and the tests generate (`synthetic.py`: wire scans, their reconstruction, an indexing map, the Calibration page's Si frame and moved starting geometry) |
 | `remote/` | The DM, Globus and PBS integration: portal side `dm.py`, `submission.py`, `poller.py`, `cleanup.py`, `estimates.py`; launcher side `settings.py` (`bdp.yaml`), `plan.py`, `stage.py`, `flow.py`, `pbs.py`, `transport.py`, `auth.py`; shared `paths.py`, `observation.py` (the remote observation) |
 | `system/` | `GET /health`, `GET /system/status`, and cached read-only ALCF checks at `GET /system/remote-status` |
+| `strain/` | Strain runs (`S<id>`) over an indexing run's results: `params.py` (`strain/v1`), `compute.py` (`lauelab.strain`'s `refine_scan` into `strain.h5`), validation, creation, Refine 1 (one pattern fitted now, nothing stored) and the map, filter fields and fit reads (`service.py`, `api.py`); the lauelab calls are `science/strain.py`'s |
 | `calibration/` | The Calibration page's routes (`/calibration/*`): its setup and the shared geometry folder, a frame's image and peaks, a clicked peak, the indexing, the detector's fit and the saved geometry file; no table: each request carries the page's inputs, and Save fits again from them |
 | `seed/` | `laueportal seed demo` (scan 990001, R1, R2, R3, I1, I2, all from synthetic data: the committed fixtures and `science.synthetic`; `--crux-run` adds R4, recorded as running on CRUX, refused while remote execution is enabled), `seed slow-runs` |
 | `app.py`, `cli.py`, `models.py` | The FastAPI factory, the `laueportal` command, every model for Alembic |
@@ -42,10 +43,10 @@ as it needs them):
 Migrations are in `backend/migrations/versions/` (`0001` and `0002` the earlier portal's schemas, v1 `dde1bde`'s and
 `3ad1557`'s, `0003`-`0005` the cleanups, `0006` the chosen Output XML, `0007` the tables `idempotency_key`, `conversion`
 and `worker` and the job columns `moved_to_front_at` and `process_*`, `0008` `job.remote_observation`, added only where
-absent: a v1 `cb1159c` database keeps its own), run only through `laueportal db ...`; a database of the earlier portal
-comes under them by `laueportal db stamp --detect` (`core.migrations.stamp_detected`: `0001` for v1 `dde1bde`'s schema,
-`0002` for `3ad1557`'s, and `0002` for `cb1159c`'s, its live tables dropped if it has them: Live runs, below); tests in
-`backend/tests/` mirror the packages.
+absent: a v1 `cb1159c` database keeps its own; `0009` the LaueMatching parameters, `0010` the table `strain_run`), run
+only through `laueportal db ...`; a database of the earlier portal comes under them by `laueportal db stamp --detect`
+(`core.migrations.stamp_detected`: `0001` for v1 `dde1bde`'s schema, `0002` for `3ad1557`'s, and `0002` for `cb1159c`'s,
+its live tables dropped if it has them: Live runs, below); tests in `backend/tests/` mirror the packages.
 
 **Frontend** (`frontend/src/`; React 19, TanStack Router and Query, shadcn on Base UI, AG Grid, Canvas2D, VTK.js):
 
@@ -163,44 +164,51 @@ another host the marks alone decide. A thread is `ok` while its mark (the worker
 three of its cycles (its interval, at least `heartbeat_seconds`) or 45 s old, whichever is longer, then `late`, and
 `off` (no late limit) when it does not run (the poller without `[remote] enabled`, every thread of a worker that is not
 running). With remote execution on but settings the worker cannot use, the poller has no thread and no mark: late, never
-off. The status page also shows the queue's counts, the live slots in use (the Running live runs, of two) and its next
-five items on the dispatcher's own queries (`jobs.order`: the Queued live runs first).
+off. The status page also shows the queue's counts, the live slots in use (the Running live runs, of two), the strain
+slot in use (the Running strain run, of one) and its next five items on the dispatcher's own queries (`jobs.order`: the
+Queued live runs first). A strain run's `RunReference` carries its indexing run (`indexing_id`), so every `S<id>` link
+opens that run's Strain tab (`/indexing/{id}?tab=strain&strain=<id>`); its `strain` artifact's viewer is the Color Map
+coloured by the run (`/indexing/{id}?tab=map&color=strain&strain=<id>`), which joins the strain map onto the N Indexed
+map's records by step and pattern in the browser. The run's filter fields (`GET /strain-runs/{id}/fields`, Arrow) join
+the same way onto the records the Color Map's filter steps read, in any colour mode.
 
 The dispatcher (`jobs/dispatch.py`) runs a cycle every `execution.dispatch_seconds` (1 s) and at once when one of its
 job processes exits (SIGCHLD). It reaps its exited job processes and kills what they left in their process groups; it
-counts its slots: the batch slot (one batch run or conversion at a time) and two live slots (`jobs.order.LIVE_SLOTS`),
-neither kind taking the other's, each busy while its own child of that kind is not yet reaped (an exited child is
-reaped, and its group swept, at the next cycle's start, before its slot takes anything) or while a Running local job or
-a running conversion of that kind records a live job process on this host (host, pid and start since boot on the row: an
-orphan an earlier worker left keeps its kind's slot, and the dispatcher never finalizes it by its process's death). With
-no live run open (Queued or Running) and the batch slot free, it takes the next batch item: queued conversions (oldest
-request first), then the Queued local batch runs moved to the front (`moved_to_front_at`, newest move first), then the
-rest by `job_id`. While a live run is open, no batch run or conversion is claimed (the claims check it in their own
-transaction, so a live run queued while a batch item is being claimed holds it or finds it claimed; they wait in order),
-and the batch slot's item is stopped: a run gets the stop flag with the reason "stopped for a live run" and drains to
-Cancelled (stopped, not paused; re-run by Clone), a conversion is killed at once and ends `failed` ("Stopped for a live
-run; convert the results again"); a run still alive `live.batch_stop_seconds` (60 s) after its flag is killed with its
-group and ended Cancelled ("Stopped for a live run: its job process was killed after 60 s"). The dispatcher kills a
-group only while it is its child's or the row's recorded process, ends the item only once that process is gone (a kill
-that has not taken is repeated each cycle), and until its end is written the item is the worker's own for the reconciler
+counts its slots: the batch slot (one batch run or conversion at a time), the strain slot (one strain run at a time,
+`jobs.order.STRAIN_SLOTS`, beside the batch slot) and two live slots (`jobs.order.LIVE_SLOTS`), no kind taking
+another's, each busy while its own child of that kind is not yet reaped (an exited child is reaped, and its group swept,
+at the next cycle's start, before its slot takes anything) or while a Running local job or a running conversion of that
+kind records a live job process on this host (host, pid and start since boot on the row: an orphan an earlier worker
+left keeps its kind's slot, and the dispatcher never finalizes it by its process's death). With no live run open (Queued
+or Running) and the batch slot free, it takes the next batch item: queued conversions (oldest request first), then the
+Queued local batch runs moved to the front (`moved_to_front_at`, newest move first), then the rest by `job_id`; in the
+same cycle, with the strain slot free, it takes the next Queued strain run in the same order. While a live run is open,
+no batch run or conversion is claimed (the claims check it in their own transaction, so a live run queued while a batch
+item is being claimed holds it or finds it claimed; they wait in order), and the batch slot's item and the strain slot's
+run are stopped: a run gets the stop flag with the reason "stopped for a live run" and drains to Cancelled (stopped, not
+paused; re-run by Clone), a conversion is killed at once and ends `failed` ("Stopped for a live run; convert the results
+again"); a run still alive `live.batch_stop_seconds` (60 s) after its flag is killed with its group and ended Cancelled
+("Stopped for a live run: its job process was killed after 60 s"). The dispatcher kills a group only while it is its
+child's or the row's recorded process, ends the item only once that process is gone (a kill that has not taken is
+repeated each cycle), and until its end is written the item is the worker's own for the reconciler
 (`Dispatcher.running_items`), so it is never finalized while its process lives nor left Running without one. Once the
-batch slot's process has exited and been reaped (a cycle that killed it reaps it at once), the Queued live runs are
-claimed into the free live slots by `job_id`, each with its cores (`dispatch.live_cores`:
+batch and strain slots' processes have exited and been reaped (a cycle that killed one reaps it at once), the Queued
+live runs are claimed into the free live slots by `job_id`, each with its cores (`dispatch.live_cores`:
 `floor(cpu_count × live.cpu_share)`, at least 1, shared; with another live run open the wire run takes
 `round(share × live.wire_share)` and the LaueGo run the rest, each at least 1; alone, the whole share), passed to its
 job process as `--cores` and to its live compute as `RunRequest.cores` (a batch item gets none: its pools stay
-`execution.workers` and `reconstruction_workers`). It claims an item in one `begin_write` transaction, starts its job
-process (`python -m laueportal.jobs.process run|convert <id> [--cores <n>]`, a new session, `close_fds`; never a fork;
-its output `execution.job_log`, appended, when set: `JobLog`, so it still logs once its worker is gone, else the
-worker's), records it on the row and then tells it to go; the job process runs nothing unless the row names it. A start
-that fails ends the run Failed with the reason. A cycle that hits a database error (a write lock held past the busy
-timeout) ends logged, and the next cycle tries again: a claim that failed changed nothing, and a job process whose
-record failed waits at its go line, holding the slot, until a cycle records it and lets it go (at a service stop it
-exits unrun, below). A job process arms its own timeout (`execution.job_timeout_seconds`; a conversion's is one hour)
-once told to go: SIGALRM fails the run "exceeded the configured limit", and a job process still alive
-`execution.shutdown_grace_seconds` later (also counted from its go line) is killed with its group. A live run has
-neither (a live slot's). A Pioneer run requesting a new cache first uses the local batch slot to build it. The same
-job is then handed to DM, with a submission identity committed before the DM call; the remote poller owns it from
+`execution.workers` and `reconstruction_workers`; a strain run's, `strain.workers`). It claims an item in one
+`begin_write` transaction, starts its job process (`python -m laueportal.jobs.process run|convert <id> [--cores <n>]`, a
+new session, `close_fds`; never a fork; its output `execution.job_log`, appended, when set: `JobLog`, so it still logs
+once its worker is gone, else the worker's), records it on the row and then tells it to go; the job process runs nothing
+unless the row names it. A start that fails ends the run Failed with the reason. A cycle that hits a database error (a
+write lock held past the busy timeout) ends logged, and the next cycle tries again: a claim that failed changed nothing,
+and a job process whose record failed waits at its go line, holding the slot, until a cycle records it and lets it go
+(at a service stop it exits unrun, below). A job process arms its own timeout (`execution.job_timeout_seconds`; a
+conversion's is one hour) once told to go: SIGALRM fails the run "exceeded the configured limit", and a job process
+still alive `execution.shutdown_grace_seconds` later (also counted from its go line) is killed with its group. A live
+run has neither (a live slot's). A Pioneer run requesting a new cache first uses the local batch slot to build it. The
+same job is then handed to DM, with a submission identity committed before the DM call; the remote poller owns it from
 then on. Submitted remote runs are never the dispatcher's, and the live rules leave them as they are.
 
 The remote poller (`remote/poller.py`'s `RemotePoller`) runs only with `[remote] enabled`, never in a burst (remote
@@ -418,11 +426,11 @@ Queued and Running rows, `is_live_run` for any row).
 - A Stop while Queued cancels at once, whatever was admitted. Tests: `backend/tests/jobs/test_live_runs.py` (through a
   real worker with a stand-in live compute, `tests.jobs.job_computes.live_compute`) and `test_arrivals.py`.
 - **The dispatcher's live rules** (the worker, above): two live slots; no batch item claimed while a live run is open;
-  the batch slot's run stopped ("stopped for a live run", Cancelled), its conversion stopped (`failed`), the live runs
-  started once its process has exited; the cores. One live session at a time: `jobs.live.check_one_live_session` refuses
-  a new one while a live run is Queued or Running, naming it (`LiveSessionOpen`; the Live page's Start answers it with a
-  409, below). Move to Front of a live run is a 409 ("Live run"). Tests: `backend/tests/jobs/test_live_dispatch.py`, and
-  `test_faults.py`'s cases with a live run.
+  the batch slot's run and the strain slot's run stopped ("stopped for a live run", Cancelled), its conversion stopped
+  (`failed`), the live runs started once both processes have exited; the cores. One live session at a time:
+  `jobs.live.check_one_live_session` refuses a new one while a live run is Queued or Running, naming it (`LiveSessionOpen`; the Live page's Start answers it with a
+  409, below). Move to Front of a live run is a 409 ("Live run"). Tests: `backend/tests/jobs/test_live_dispatch.py`,
+  `backend/tests/strain/test_strain_dispatch.py`, and `test_faults.py`'s cases with a live run.
 - **The Live page's API** (`jobs.live_session`, routes in `jobs/api.py`), present while `[live] enabled`
   (`jobs.api.require_live`: a 404 otherwise; `GET /programs` then lists `lauego-live` and `wire-live` after the batch
   programs, so their presence says the page is on). A session's form is the Scan card (`source` `daq` with its `daq_id`,
@@ -522,7 +530,8 @@ One TOML file named by `LAUEPORTAL_CONFIG` (dev: the development workspace's `co
 `deploy/config/dev.toml.template`; production: `deploy/config/prod.toml.template`, rendered), with
 `LAUEPORTAL_<SECTION>__<KEY>` overrides. Sections: `app`, `database` (`path`, `journal_mode`), `execution`, `files`
 (`runs_root`, `roots`, the probe), `beamline`, `output_templates`, `indexing`, `reconstruction`, `remote` (which names
-the remote side's `bdp.yaml`), `live` (live processing's shares, rates and DM operations). Unknown keys stop startup; a
+the remote side's `bdp.yaml`), `live` (live processing's shares, rates and DM operations), `strain` (`workers`: a
+strain run's worker processes, 4). Unknown keys stop startup; a
 retired section (`[redis]`, and its `LAUEPORTAL_REDIS__*` variables) is ignored with one warning line.
 `laueportal config show` prints the settings. The database stays on a local disk in WAL mode: every engine refuses WAL
 on a network file system (`core.db`; [`runbooks/backup.md`](runbooks/backup.md)).

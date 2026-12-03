@@ -43,6 +43,7 @@ import {
   axisTicks,
   colorScaleOf,
   dataDomain,
+  appliedSettings,
   effectiveScale,
   formatValue,
   histogramBars,
@@ -71,6 +72,8 @@ export interface ColorBarProps {
   onChange: (next: ColorbarSettings) => void
   /** The automatic range Reset returns to (FRAME_AUTO_RANGE or MAP_AUTO_RANGE). */
   defaultAuto: AutoRangeId
+  /** Centre automatic ranges around 0 ([-m, m]) for signed diverging quantities. */
+  symmetric?: boolean
   /** A short title over the bar (e.g. "Intensity"). */
   title?: string
   className?: string
@@ -100,6 +103,7 @@ export function ColorBar({
   value,
   onChange,
   defaultAuto,
+  symmetric = false,
   title,
   className,
 }: ColorBarProps) {
@@ -127,19 +131,24 @@ export function ColorBar({
     }
   }, [])
 
+  // A symmetric (signed) bar is linear whatever is stored (`appliedSettings`).
+  const applied = useMemo(
+    () => appliedSettings(value, symmetric),
+    [value, symmetric]
+  )
   const range = useMemo(
-    () => (dist ? resolveRange(value, dist) : null),
-    [dist, value]
+    () => (dist ? resolveRange(applied, dist, symmetric) : null),
+    [dist, applied, symmetric]
   )
   // Log needs a positive minimum; without one the bar is linear, as the colours are.
-  const kind = effectiveScale(value.scale, range ? range[0] : NaN)
+  const kind = effectiveScale(applied.scale, range ? range[0] : NaN)
   const noPositive = dist !== null && dist.n > 0 && !(dist.minPositive > 0)
   const domain = dist ? dataDomain(dist, kind) : null
   const fitted = range ? axisDomain(range, domain, kind, axisMode) : null
   const axis = drag?.axis ?? fitted
   const [a0, a1] = axis ?? [NaN, NaN]
   const [lo, hi] = range ?? [NaN, NaN]
-  const scale = colorScaleOf(value)
+  const scale = colorScaleOf(applied)
   const gamma = scale.gamma
 
   // The histogram, recomputed only when the axis or the data change (never during a drag).
@@ -315,7 +324,7 @@ export function ColorBar({
     ? axisTicks(axis, kind, Math.max(2, Math.floor(width / 80)))
     : null
   const note =
-    ready && value.scale === "log" && kind !== "log"
+    ready && applied.scale === "log" && kind !== "log"
       ? noPositive
         ? "No positive values: Log is shown linear"
         : "The minimum is not positive: Log is shown linear"
@@ -502,7 +511,7 @@ export function ColorBar({
       <div className="flex flex-wrap items-center gap-1.5">
         <Select
           items={SCALE_LABELS}
-          value={value.scale}
+          value={applied.scale}
           onValueChange={(next) => {
             if (next) change({ scale: next })
           }}
@@ -513,7 +522,11 @@ export function ColorBar({
           {/* As wide as its items: the disabled Log says why. */}
           <SelectContent className="w-auto">
             {SCALE_KINDS.map((k) =>
-              k === "log" && noPositive ? (
+              symmetric && k !== "linear" ? (
+                <SelectItem key={k} value={k} disabled>
+                  {SCALE_LABELS[k]} (linear only for signed)
+                </SelectItem>
+              ) : k === "log" && noPositive ? (
                 <SelectItem key={k} value={k} disabled>
                   {SCALE_LABELS[k]} (no positive values)
                 </SelectItem>
@@ -525,7 +538,7 @@ export function ColorBar({
             )}
           </SelectContent>
         </Select>
-        {value.scale === "gamma" && (
+        {applied.scale === "gamma" && (
           <input
             aria-label="Gamma"
             title={`Gamma (t = linear^γ), ${String(GAMMA_LIMITS[0])} to ${String(GAMMA_LIMITS[1])}: type a value and press Enter, or use the arrow keys`}

@@ -398,18 +398,36 @@ export function kindText(kind: string | null): string | undefined {
   return kind ? kind.replaceAll("_", " ") : undefined
 }
 
-/** Where an artifact's viewer is: the job's own run, when the viewer is that run's page. */
+/**
+ * Where an artifact's viewer is: the job's own run, when the viewer is that run's page; a strain run's
+ * file, its indexing run's Color Map coloured by that run.
+ */
 export function artifactLink(
   artifact: RunArtifact,
   run: JobDetail["run"]
 ):
-  | { to: "/indexing/$indexingId"; params: { indexingId: string } }
+  | {
+      to: "/indexing/$indexingId"
+      params: { indexingId: string }
+      search?: { tab: "map"; color: "strain"; strain: number }
+    }
   | {
       to: "/reconstructions/$reconstructionId"
       params: { reconstructionId: string }
     }
   | undefined {
   if (!run) return undefined
+  if (
+    artifact.viewer === "strain" &&
+    run.kind === "strain" &&
+    run.indexing_id != null
+  ) {
+    return {
+      to: "/indexing/$indexingId",
+      params: { indexingId: String(run.indexing_id) },
+      search: { tab: "map", color: "strain", strain: run.id },
+    }
+  }
   if (artifact.viewer === "indexing_results" && run.kind === "indexing") {
     return {
       to: "/indexing/$indexingId",

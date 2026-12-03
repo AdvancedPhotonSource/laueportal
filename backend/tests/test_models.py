@@ -159,6 +159,7 @@ DOMAIN_MODELS = [
     "Metadata",
     "ReconstructionRun",
     "Scan",
+    "StrainRun",
     "WireReconstructionParameters",
     "Worker",
 ]
@@ -182,6 +183,7 @@ ORM_ENTRY_MODULES = [
     "laueportal.scans.importer",
     "laueportal.scans.service",
     "laueportal.seed.demo",
+    "laueportal.strain.service",
 ]
 
 MAPPER_PROBE = textwrap.dedent(

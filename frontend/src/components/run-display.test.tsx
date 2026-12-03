@@ -127,6 +127,9 @@ describe("links", () => {
         <JobLink id={41} />
         <RunLink run={{ kind: "indexing", id: 70, label: "I70" }} />
         <RunLink run={{ kind: "reconstruction", id: 5, label: "R5" }} />
+        <RunLink
+          run={{ kind: "strain", id: 4, label: "S4", indexing_id: 70 }}
+        />
       </>
     )
     expect(links(container)).toEqual([
@@ -135,7 +138,18 @@ describe("links", () => {
       ["41", "/jobs/41"],
       ["I70", "/indexing/70"],
       ["R5", "/reconstructions/5"],
+      ["S4", "/indexing/70?tab=strain&strain=4"],
     ])
+  })
+
+  it("names a strain run without its indexing run by its label alone", async () => {
+    const container = await renderWithRouter(
+      <RunLink
+        run={{ kind: "strain", id: 4, label: "S4", indexing_id: null }}
+      />
+    )
+    expect(links(container)).toEqual([])
+    expect(container.textContent).toBe("S4")
   })
 
   it('says "Direct" for an indexation without a reconstruction, and nothing for a job without a run', async () => {

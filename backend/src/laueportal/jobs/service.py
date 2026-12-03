@@ -84,6 +84,7 @@ from laueportal.jobs.schemas import (
 from laueportal.jobs.state import JobStatus, RunPhase
 from laueportal.reconstruction.models import ReconstructionRun
 from laueportal.remote import observation
+from laueportal.strain.models import StrainRun
 
 JOB_GRID = GridSpec(
     fields={
@@ -117,11 +118,13 @@ class JobNotFound(ProblemError):
 
 
 def _run_label() -> ColumnElement[Any]:
-    """``RunReference.label`` in SQL: ``I<id>`` for an indexing run, ``R<id>`` for a reconstruction, else null."""
+    """``RunReference.label`` in SQL: ``I<id>`` for an indexing run, ``R<id>`` for a reconstruction, ``S<id>`` for a
+    strain run, else null."""
 
     return case(
         (IndexingRun.id.is_not(None), literal("I") + cast(IndexingRun.id, String)),
         (ReconstructionRun.id.is_not(None), literal("R") + cast(ReconstructionRun.id, String)),
+        (StrainRun.strain_id.is_not(None), literal("S") + cast(StrainRun.strain_id, String)),
     )
 
 
@@ -173,13 +176,15 @@ def job_list_query(now: datetime) -> Select[Unpack[tuple[Any, ...]]]:
     state, counters and times, its execution target and the target's name, DM state and stored remote observation,
     and whether it is an open live run. A running run's duration is measured to ``now``."""
 
-    scan_number = func.coalesce(ReconstructionRun.scan_number, IndexingRun.scan_number)
+    scan_number = func.coalesce(ReconstructionRun.scan_number, IndexingRun.scan_number, StrainRun.scan_number)
     return (
         select(
             Job.job_id.label("job_id"),
             _run_label().label("run"),
             IndexingRun.id.label("indexing_id"),
             ReconstructionRun.id.label("reconstruction_id"),
+            StrainRun.strain_id.label("strain_id"),
+            StrainRun.indexing_id.label("strain_indexing_id"),
             func.coalesce(ReconstructionRun.author, IndexingRun.author).label("author"),
             Job.phase.label("phase"),
             *grid_progress_columns(),
@@ -197,6 +202,7 @@ def job_list_query(now: datetime) -> Select[Unpack[tuple[Any, ...]]]:
         .select_from(Job)
         .outerjoin(ReconstructionRun, ReconstructionRun.job_id == Job.job_id)
         .outerjoin(IndexingRun, IndexingRun.job_id == Job.job_id)
+        .outerjoin(StrainRun, StrainRun.job_id == Job.job_id)
     )
 
 
@@ -210,7 +216,10 @@ def last_line(messages: str | None) -> str | None:
 def _job_summary(row: Mapping[Any, Any], now: datetime) -> JobSummary:
     values = dict(row)
     values["run"] = RunReference.of(
-        indexing_id=values.pop("indexing_id"), reconstruction_id=values.pop("reconstruction_id")
+        indexing_id=values.pop("indexing_id"),
+        reconstruction_id=values.pop("reconstruction_id"),
+        strain_id=values.pop("strain_id"),
+        strain_indexing_id=values.pop("strain_indexing_id"),
     )
     values["message"] = last_line(values.pop("messages"))
     stored = values.pop("stored_observation")
@@ -230,7 +239,11 @@ def list_jobs(session: Session, params: LiveGridParams) -> JobPage:
 # ---------------------------------------------------------------------------
 # The job page
 
-ARTIFACT_VIEWERS = {"results": ArtifactViewer.INDEXING_RESULTS, "reconstruction": ArtifactViewer.RECONSTRUCTION}
+ARTIFACT_VIEWERS = {
+    "results": ArtifactViewer.INDEXING_RESULTS,
+    "reconstruction": ArtifactViewer.RECONSTRUCTION,
+    "strain": ArtifactViewer.STRAIN,
+}
 """The artifacts a page views: an indexation's results and a reconstruction's scan catalog. The Output XML
 (``xml``) has none."""
 
@@ -349,6 +362,7 @@ def get_job(sessions: sessionmaker[Session], job_id: int, *, stale_after_seconds
     with session_scope(sessions) as session:
         job = _job(session, job_id)
         indexing, reconstruction = job.indexing_run, job.reconstruction_run  # loaded while the session is open
+        strain = job.strain_run
         record = summary.run_record(job)
         live = live_status.live_row(job)
         queued_batch = job.status == JobStatus.QUEUED and job.phase == RunPhase.QUEUED and not is_remote(job.backend)
@@ -358,6 +372,8 @@ def get_job(sessions: sessionmaker[Session], job_id: int, *, stale_after_seconds
     scan_number = reconstruction.scan_number if reconstruction is not None else None
     if scan_number is None and indexing is not None:
         scan_number = indexing.scan_number
+    if scan_number is None and strain is not None:
+        scan_number = strain.scan_number
     remote = None
     if job.backend is not None and is_remote(job.backend):
         remote = JobRemoteRun(
@@ -372,6 +388,8 @@ def get_job(sessions: sessionmaker[Session], job_id: int, *, stale_after_seconds
         run=RunReference.of(
             indexing_id=None if indexing is None else indexing.id,
             reconstruction_id=None if reconstruction is None else reconstruction.id,
+            strain_id=None if strain is None else strain.strain_id,
+            strain_indexing_id=None if strain is None else strain.indexing_id,
         ),
         scan_number=scan_number,
         status=RunStatus.of(job.status),

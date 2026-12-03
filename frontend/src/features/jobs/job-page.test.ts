@@ -706,6 +706,33 @@ describe("the configuration's rows", () => {
     })
   })
 
+  it("links a strain run's file to its indexing run's Color Map in Strain colour", () => {
+    const strain = {
+      name: "strain",
+      path: "/s/strain.h5",
+      viewer: "strain",
+    } as const
+    expect(
+      artifactLink(strain, {
+        kind: "strain",
+        id: 4,
+        label: "S4",
+        indexing_id: 70,
+      })
+    ).toEqual({
+      to: "/indexing/$indexingId",
+      params: { indexingId: "70" },
+      search: { tab: "map", color: "strain", strain: 4 },
+    })
+    // Without its indexing run, or on another kind of run, there is no viewer to open.
+    expect(
+      artifactLink(strain, { kind: "strain", id: 4, label: "S4" })
+    ).toBeUndefined()
+    expect(
+      artifactLink(strain, { kind: "indexing", id: 70, label: "I70" })
+    ).toBeUndefined()
+  })
+
   it("titles a log by what it shows", () => {
     expect(logTitle("Run log", 3, 3, false)).toBe("Run log")
     expect(logTitle("Run log", 50, 120, true)).toBe(

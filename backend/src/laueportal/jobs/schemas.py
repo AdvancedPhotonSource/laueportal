@@ -92,10 +92,11 @@ class RunStatus(StrEnum):
 
 
 class RunKind(StrEnum):
-    """What a job runs: an indexing run (``I12``) or a reconstruction run (``R3``)."""
+    """What a job runs: an indexing run (``I12``), a reconstruction run (``R3``) or a strain run (``S4``)."""
 
     INDEXING = "indexing"
     RECONSTRUCTION = "reconstruction"
+    STRAIN = "strain"
 
 
 class RunReference(BaseModel):
@@ -106,15 +107,32 @@ class RunReference(BaseModel):
     kind: RunKind
     id: int
     label: str
-    """``I`` (indexing) or ``R`` (reconstruction) and the run's ID."""
+    """``I`` (indexing), ``R`` (reconstruction) or ``S`` (strain) and the run's ID."""
+    indexing_id: int | None = None
+    """A strain run's indexing run (``I<id>``), whose viewer shows the strain run; null for the other kinds."""
 
     @classmethod
-    def of(cls, *, indexing_id: int | None, reconstruction_id: int | None) -> RunReference | None:
-        """The reference of a job's run, from its indexing or reconstruction run's ID (None when it has neither)."""
+    def strain(cls, strain_id: int, indexing_id: int) -> RunReference:
+        """The strain run ``S<strain_id>`` of the indexing run ``I<indexing_id>``."""
+        return cls(kind=RunKind.STRAIN, id=strain_id, label=f"S{strain_id}", indexing_id=indexing_id)
+
+    @classmethod
+    def of(
+        cls,
+        *,
+        indexing_id: int | None,
+        reconstruction_id: int | None,
+        strain_id: int | None = None,
+        strain_indexing_id: int | None = None,
+    ) -> RunReference | None:
+        """The reference of a job's run, from its indexing, reconstruction or strain run's ID (None when it has
+        none); a strain run's carries its indexing run's ID (``strain_indexing_id``)."""
         if indexing_id is not None:
             return cls(kind=RunKind.INDEXING, id=indexing_id, label=f"I{indexing_id}")
         if reconstruction_id is not None:
             return cls(kind=RunKind.RECONSTRUCTION, id=reconstruction_id, label=f"R{reconstruction_id}")
+        if strain_id is not None and strain_indexing_id is not None:
+            return cls.strain(strain_id, strain_indexing_id)
         return None
 
 
@@ -389,6 +407,8 @@ class ArtifactViewer(StrEnum):
     """The indexation's results viewer (``/indexing/$indexingId``)."""
     RECONSTRUCTION = "reconstruction"
     """The reconstruction viewer (``/reconstructions/$reconstructionId``)."""
+    STRAIN = "strain"
+    """The indexing viewer's Strain tab (``/indexing/$indexingId?tab=strain&strain=<id>``)."""
 
 
 class RunArtifact(_ApiModel):

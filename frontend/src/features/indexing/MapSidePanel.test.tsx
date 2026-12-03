@@ -68,6 +68,7 @@ async function renderCard(
           clipState={{ normal: "Y", normals: [], range: null, position: null }}
           stepCounts={[]}
           clipCount={null}
+          strain={<p>The strain panel</p>}
         />
       </QueryClientProvider>
     </ThemeProvider>
@@ -165,5 +166,17 @@ describe("MapSidePanel's Crystal tab", () => {
     await click(byRole("tab", "Clip & Filter")[0])
     expect(useIndexingViewerStore.getState().map.panel).toBe("filter")
     expect(document.body.textContent).toContain("Filter steps")
+  })
+
+  it("has a Strain tab that shows the strain panel", async () => {
+    await renderCard(undefined)
+    expect(byRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Clip & Filter",
+      "Crystal",
+      "Strain",
+    ])
+    await click(byRole("tab", "Strain")[0])
+    expect(useIndexingViewerStore.getState().map.panel).toBe("strain")
+    expect(document.body.textContent).toContain("The strain panel")
   })
 })

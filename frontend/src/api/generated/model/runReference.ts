@@ -11,7 +11,9 @@ import type { RunKind } from './runKind';
  */
 export interface RunReference {
   id: number;
+  /** A strain run's indexing run (``I<id>``), whose viewer shows the strain run; null for the other kinds. */
+  indexing_id?: number | null;
   kind: RunKind;
-  /** ``I`` (indexing) or ``R`` (reconstruction) and the run's ID. */
+  /** ``I`` (indexing), ``R`` (reconstruction) or ``S`` (strain) and the run's ID. */
   label: string;
 }

@@ -407,6 +407,8 @@ def run_record(job: Job) -> RunRecord:
     elif job.reconstruction_run is not None:
         kind = f"{job.reconstruction_run.method}_reconstruction"
         display_id = f"Reconstruction R{job.reconstruction_run.id}"
+    elif job.strain_run is not None:
+        kind, display_id = "strain", f"Strain S{job.strain_run.strain_id}"
     return RunRecord(RunProgress.from_job(job), job.request_path, job.run_directory, results_path, kind, display_id)
 
 

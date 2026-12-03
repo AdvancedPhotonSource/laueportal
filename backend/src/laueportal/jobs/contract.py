@@ -7,7 +7,7 @@ state. Nothing here opens a database connection, and this module never
 imports the database or the settings (import-linter rule 3).
 
 Each program registers its compute function by run kind when its module is
-imported (``indexing.lauego.compute``, ``reconstruction.wire.compute``);
+imported (``indexing.lauego.compute``, ``reconstruction.wire.compute``, ``strain.compute``);
 :func:`get_compute_function` imports them on first use.
 
 A live run has a live compute function of its own, registered by the same run kind
@@ -151,6 +151,8 @@ def register_live_compute_function(kind: str, function: LiveComputeFunction) -> 
 
 LAUE_MATCHING_KIND = "laue_matching_indexing"
 """Imported only for this kind: a remote compute node has no ``laue_index``, and runs no such run."""
+STRAIN_KIND = "strain"
+"""Imported only for this kind: a strain run runs on the worker only (``strain.compute``)."""
 
 
 def get_compute_function(kind: str) -> ComputeFunction:
@@ -159,6 +161,8 @@ def get_compute_function(kind: str) -> ComputeFunction:
     except KeyError:
         if kind == LAUE_MATCHING_KIND:
             from laueportal.indexing.laue_matching import compute as _laue_matching  # noqa: F401
+        if kind == STRAIN_KIND:
+            from laueportal.strain import compute as _strain  # noqa: F401
         # Importing a program module registers its compute function (lazily, so lauelab loads only here).
         from laueportal.indexing.lauego import compute as _lauego  # noqa: F401
         from laueportal.reconstruction.wire import compute as _wire  # noqa: F401

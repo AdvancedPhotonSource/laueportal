@@ -139,7 +139,7 @@ def test_a_local_runs_page_has_its_job_row_progress_and_configuration(
     configuration = body.pop("configuration")
     assert body == {
         "job_id": run.job_id,
-        "run": {"kind": "reconstruction", "id": run.id, "label": f"R{run.id}"},
+        "run": {"kind": "reconstruction", "id": run.id, "label": f"R{run.id}", "indexing_id": None},
         "scan_number": 1,
         "status": "failed",
         "phase": "failed",

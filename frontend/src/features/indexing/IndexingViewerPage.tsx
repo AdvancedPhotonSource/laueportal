@@ -24,6 +24,7 @@ import { PatternsTab, PeaksTab } from "./ResultsTableTabs"
 import { CopyViewLinkButton } from "./CopyViewLinkButton"
 import { ResultsGate } from "./ResultsGate"
 import { ScopeBar } from "./ScopeBar"
+import { StrainTab } from "./StrainTab"
 import {
   INDEXING_TABS,
   isIndexingTab,
@@ -171,6 +172,19 @@ export function IndexingViewerPage({
         <TabsContent value="patterns">
           {gate(() => (
             <PatternsTab key={indexingId} indexingId={indexingId} />
+          ))}
+        </TabsContent>
+        <TabsContent value="strain">
+          {gate((results) => (
+            <StrainTab
+              key={indexingId}
+              indexingId={indexingId}
+              summary={results}
+              view={view}
+              onViewChange={(change) => {
+                onSearchChange(searchPatch(change, results.default_step))
+              }}
+            />
           ))}
         </TabsContent>
       </Tabs>
